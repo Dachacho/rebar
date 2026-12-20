@@ -16,6 +16,8 @@ private func makeBarCGColor(_ color: RGBA) -> CGColor {
 final class BarRenderer {
     private struct RootDrawState: Equatable {
         var color: RGBA
+        var hairline: RGBA
+        var hairlineWidth: Double
         var width: Double
         var height: Double
     }
@@ -180,10 +182,12 @@ final class BarRenderer {
         entry.contentScale = scale
         let redrawAll = forceRedraw || scaleChanged
 
+        entry.panel.applyBackdrop(blur: bar.blur && bar.style == .solid, dark: appearance == .dark)
         let root = entry.panel.rootLayer
         let rootSize = CGSize(width: barWidth, height: barHeight)
         let rootDraw: RootDrawState? = bar.style == .solid
-            ? RootDrawState(color: tokens.barBg.resolve(appearance), width: barWidth, height: barHeight)
+            ? RootDrawState(color: tokens.barBg.resolve(appearance), hairline: tokens.barBorder.resolve(appearance),
+                            hairlineWidth: 1 / scale, width: barWidth, height: barHeight)
             : nil
 
         CATransaction.begin()
@@ -197,6 +201,10 @@ final class BarRenderer {
                     context.saveGState()
                     context.setFillColor(makeBarCGColor(rootDraw.color))
                     context.fill(CGRect(x: 0, y: 0, width: rootDraw.width, height: rootDraw.height))
+                    if rootDraw.hairline.a > 0 {
+                        context.setFillColor(makeBarCGColor(rootDraw.hairline))
+                        context.fill(CGRect(x: 0, y: 0, width: rootDraw.width, height: rootDraw.hairlineWidth))
+                    }
                     context.restoreGState()
                 }
             } else {
@@ -323,6 +331,43 @@ final class BarRenderer {
             layer.borderColor = nil
         }
     }
+
+    // MARK: - Snapshot
+
+    struct SnapshotImage {
+        let displayName: String
+        let screen: NSScreen
+        let appearance: ColorAppearance
+        let scale: Double
+        let image: CGImage
+        let blur: Bool // window server draws the blur; snapshots approximate it with a tint
+    }
+
+    /// Renders each display's layer tree into an image without the window server.
+    func snapshotImages() -> [SnapshotImage] {
+        let ordered = entries.values.sorted { $0.info.isMain && !$1.info.isMain }
+        return ordered.compactMap { entry in
+            let root = entry.panel.rootLayer
+            let scale = Double(entry.screen.backingScaleFactor)
+            let width = Int((Double(root.bounds.width) * scale).rounded())
+            let height = Int((Double(root.bounds.height) * scale).rounded())
+            guard width > 0, height > 0,
+                  let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(
+                    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  )
+            else { return nil }
+            context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+            Self.displayTree(root)
+            root.render(in: context)
+            guard let image = context.makeImage() else { return nil }
+            let blur = (resolved?.bar.blur ?? false) && resolved?.bar.style == .solid
+            return SnapshotImage(displayName: entry.info.name, screen: entry.screen, appearance: appearance, scale: scale, image: image, blur: blur)
+        }
+    }
+
+    private static func displayTree(_ layer: CALayer) { layer.displayIfNeeded(); layer.sublayers?.forEach(displayTree) }
 
     // MARK: - Screen helpers
 

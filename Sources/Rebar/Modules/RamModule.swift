@@ -8,7 +8,7 @@ enum RamModule: BarModuleRenderer {
         if ModuleSupport.hidden(cfg.common) { return [] }
         guard let percent = context.state.ramPercent else { return [] }
 
-        let style = ModuleSupport.style(common: cfg.common, ctx: context)
+        let style = ModuleSupport.style(common: cfg.common, ctx: context, muted: true)
         let value = String(Int(percent.rounded()))
         let label = ModuleSupport.fill(cfg.format, ["value": value])
 

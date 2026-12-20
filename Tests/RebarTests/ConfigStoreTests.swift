@@ -48,10 +48,10 @@ private func waitForMainQueue(_ seconds: TimeInterval) async throws {
     var changeCount = 0
     store.onChange = { changeCount += 1 }
 
-    try "version = 1\n[modules.clock]\nformat = \"%H:%M\"\n".write(to: url, atomically: true, encoding: .utf8)
+    try "version = 1\n[modules.clock]\nformat = \"%H.%M\"\n".write(to: url, atomically: true, encoding: .utf8)
     #expect(store.reload() == true)
     #expect(store.error == nil)
-    #expect(store.config.modules.clock.format == "%H:%M")
+    #expect(store.config.modules.clock.format == "%H.%M")
     #expect(changeCount == 1)
     let valid = store.config
 
@@ -72,17 +72,17 @@ private func waitForMainQueue(_ seconds: TimeInterval) async throws {
     #expect(changeCount == 2)
 
     // Valid but unchanged content: clears the error, reports no config change.
-    try "version = 1\n[modules.clock]\nformat = \"%H:%M\"\n".write(to: url, atomically: true, encoding: .utf8)
+    try "version = 1\n[modules.clock]\nformat = \"%H.%M\"\n".write(to: url, atomically: true, encoding: .utf8)
     #expect(store.reload() == false)
     #expect(store.error == nil)
     #expect(store.config == valid)
     #expect(changeCount == 3)
 
     // Valid new content: updates config and resolved.
-    try "version = 1\n[modules.clock]\nformat = \"%H:%M:%S\"\n".write(to: url, atomically: true, encoding: .utf8)
+    try "version = 1\n[modules.clock]\nformat = \"%H.%M:%S\"\n".write(to: url, atomically: true, encoding: .utf8)
     #expect(store.reload() == true)
     #expect(store.error == nil)
-    #expect(store.config.modules.clock.format == "%H:%M:%S")
+    #expect(store.config.modules.clock.format == "%H.%M:%S")
     #expect(changeCount == 4)
 
     // Missing file: falls back to defaults.
@@ -103,13 +103,13 @@ private func waitForMainQueue(_ seconds: TimeInterval) async throws {
     defer { store.stopWatching() }
     try await waitForMainQueue(0.1)
 
-    try "version = 1\n[modules.clock]\nformat = \"%H:%M\"\n".write(to: url, atomically: true, encoding: .utf8)
+    try "version = 1\n[modules.clock]\nformat = \"%H.%M\"\n".write(to: url, atomically: true, encoding: .utf8)
     try await waitForMainQueue(0.6)
-    #expect(store.config.modules.clock.format == "%H:%M")
+    #expect(store.config.modules.clock.format == "%H.%M")
     #expect(store.error == nil)
 
     try "version = 1\nbogus = 1\n".write(to: url, atomically: true, encoding: .utf8)
     try await waitForMainQueue(0.6)
-    #expect(store.config.modules.clock.format == "%H:%M")
+    #expect(store.config.modules.clock.format == "%H.%M")
     #expect(store.error != nil)
 }

@@ -54,3 +54,6 @@ bench-*.txt
 *~
 .opencode/
 .claude/settings.local.json
+
+# rebar snapshot output
+/snapshots/

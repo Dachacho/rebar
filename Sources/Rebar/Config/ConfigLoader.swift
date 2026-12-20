@@ -60,10 +60,10 @@ struct ConfigDecoder {
 
     static let rootKeys: Set<String> = ["version", "theme", "appearance", "bar", "pill", "layout", "modules", "themes"]
     static let commonKeys: Set<String> = [
-        "hidden", "icon", "icon_glyph", "icon_font", "icon_color", "color", "background", "font", "font_size", "padding_x",
+        "hidden", "font_weight", "icon", "icon_glyph", "icon_font", "icon_color", "color", "background", "font", "font_size", "padding_x",
     ]
     static let barKeys: Set<String> = [
-        "height", "displays", "style", "padding", "gap", "notch", "font", "font_size", "font_weight", "icon_size",
+        "height", "displays", "style", "padding", "gap", "notch", "font", "font_size", "font_weight", "icon_size", "blur",
     ]
     static let pillKeys: Set<String> = ["height", "radius", "padding_x", "border"]
     static let layoutKeys: Set<String> = ["left", "center", "right"]
@@ -71,7 +71,7 @@ struct ConfigDecoder {
         "workspaces": ConfigDecoder.commonKeys.union(["show", "pinned", "app_icons", "max_icons", "label", "click", "scroll"]),
         "front_app": ConfigDecoder.commonKeys.union(["max_chars"]),
         "now_playing": ConfigDecoder.commonKeys.union(["sources", "format", "max_chars", "hide_when_paused"]),
-        "clock": ConfigDecoder.commonKeys.union(["format"]),
+        "clock": ConfigDecoder.commonKeys.union(["format", "date"]),
         "cpu": ConfigDecoder.commonKeys.union(["format", "interval"]),
         "ram": ConfigDecoder.commonKeys.union(["format", "interval"]),
         "battery": ConfigDecoder.commonKeys.union(["format", "low_threshold"]),
@@ -194,9 +194,9 @@ struct ConfigDecoder {
         if let v = table.entries["layout"] { config.layout = try decodeLayout(tableValue(v, "layout"), base: config.layout, fallback: v.position) }
         if let v = table.entries["modules"] { config.modules = try decodeModules(tableValue(v, "modules"), fallback: v.position) }
         if let v = table.entries["themes"] { config.themes = try decodeThemes(tableValue(v, "themes"), fallback: v.position) }
-        if config.theme != "opencode", config.theme != "carbonfox", config.themes[config.theme] == nil {
+        if !["system", "opencode", "carbonfox"].contains(config.theme), config.themes[config.theme] == nil {
             let position = table.entries["theme"].map { keyPosition(table, "theme", fallback: $0.position) } ?? rootFallback
-            throw fail("unknown theme '\(config.theme)' (expected opencode, carbonfox, or a declared [themes.<name>] table)", position)
+            throw fail("unknown theme '\(config.theme)' (expected system, opencode, carbonfox, or a declared [themes.<name>] table)", position)
         }
         return config
     }
@@ -216,7 +216,7 @@ struct ConfigDecoder {
         if let v = table.entries["font_size"] { bar.fontSize = try positive(v, "bar.font_size") }
         if let v = table.entries["font_weight"] { bar.fontWeight = try enumValue(v, "font_weight", in: table, label: "bar.font_weight") }
         if let v = table.entries["icon_size"] { bar.iconSize = try positive(v, "bar.icon_size") }
-        return bar
+        if let v = table.entries["blur"] { bar.blur = try bool(v, "bar.blur") }; return bar
     }
 
     func decodePill(_ table: TOMLTable, fallback: TOMLPosition) throws(ConfigError) -> PillConfig {
@@ -311,6 +311,7 @@ struct ConfigDecoder {
         if let v = table.entries["background"] { common.background = try colorPair(v, "background") }
         if let v = table.entries["font"] { common.font = try string(v, "font") }
         if let v = table.entries["font_size"] { common.fontSize = try positive(v, "font_size") }
+        if let v = table.entries["font_weight"] { common.fontWeight = try enumValue(v, "font_weight", in: table, label: "font_weight") }
         if let v = table.entries["padding_x"] { common.paddingX = try nonNegative(v, "padding_x") }
         return common
     }
@@ -319,7 +320,10 @@ struct ConfigDecoder {
         var c = WorkspacesConfig(); c.common = try decodeCommon(t)
         if let v = t.entries["show"] { c.show = try enumValue(v, "show", in: t, label: "modules.workspaces.show") }
         if let v = t.entries["pinned"] { c.pinned = try stringArray(v, "pinned") }
-        if let v = t.entries["app_icons"] { c.appIcons = try bool(v, "app_icons") }
+        if let v = t.entries["app_icons"] {
+            if case .boolean(let on) = v.kind { c.appIcons = on ? .all : .none } else {
+                c.appIcons = try enumValue(v, "app_icons", in: t, label: "modules.workspaces.app_icons") }
+        }
         if let v = t.entries["max_icons"] { c.maxIcons = try atLeast(v, "max_icons", 0) }
         if let v = t.entries["label"] { c.label = try enumValue(v, "label", in: t, label: "modules.workspaces.label") }
         if let v = t.entries["click"] { c.click = try enumValue(v, "click", in: t, label: "modules.workspaces.click") }
@@ -332,7 +336,7 @@ struct ConfigDecoder {
         if let v = t.entries["icon"] {
             switch v.kind {
             case .boolean(let enabled): c.icon = enabled
-            case .string(let symbol): c.common.icon = symbol
+            case .string(let symbol): c.icon = true; c.common.icon = symbol
             default: throw fail("modules.front_app.icon must be a boolean or an SF Symbol name", v.position)
             }
         }
@@ -351,7 +355,8 @@ struct ConfigDecoder {
 
     func decodeClock(_ t: TOMLTable) throws(ConfigError) -> ClockConfig {
         var c = ClockConfig(); c.common = try decodeCommon(t)
-        if let v = t.entries["format"] { c.format = try string(v, "format") }; return c
+        if let v = t.entries["format"] { c.format = try string(v, "format") }
+        if let v = t.entries["date"] { c.date = try string(v, "date") }; return c
     }
 
     func decodeCpu(_ t: TOMLTable) throws(ConfigError) -> CpuConfig {

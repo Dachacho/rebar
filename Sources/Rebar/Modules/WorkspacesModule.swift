@@ -99,26 +99,28 @@ enum WorkspacesModule: BarModuleRenderer {
             if paused {
                 color = ctx.tokens.textFaint
             } else if activeHere {
-                color = ctx.tokens.onAccent
-            } else if activeElsewhere {
                 color = ctx.tokens.accentText
-            } else {
+            } else if activeElsewhere {
                 color = ctx.tokens.textMuted
+            } else {
+                color = ctx.tokens.textFaint
             }
             children.append(RenderElement(.text(id, font: style.font, color: color)))
         }
-        if cfg.appIcons, cfg.maxIcons > 0 {
+        let showIcons = cfg.appIcons == .all || (cfg.appIcons == .active && activeHere)
+        if showIcons, cfg.maxIcons > 0 {
             for app in apps.prefix(cfg.maxIcons) {
-                children.append(RenderElement(.appIcon(pid: app.pid, size: 12)))
+                children.append(RenderElement(.appIcon(pid: app.pid, size: 14)))
             }
         }
-        let background = activeHere && !paused ? ctx.tokens.accent : nil
+        // One accent per screen: the active workspace is a quiet capsule with accent text.
+        let background = activeHere && !paused ? ctx.tokens.pillBgHover : nil
         return RenderElement(
             .chip(
                 children,
                 background: background,
                 cornerRadius: ctx.resolved.pill.radius,
-                paddingX: 4
+                paddingX: 6
             )
         )
     }

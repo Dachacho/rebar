@@ -35,10 +35,10 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 5 | Extensibility | Built-in modules only for v1. |
 | 6 | Modules v1 | workspaces, front_app, now_playing, clock, cpu, ram, battery, wifi, separator, spacer |
 | 7 | Mouse | Off by default. Optional `click = "switch"` and `scroll = true` on workspaces. |
-| 8 | Look | Default theme `opencode` (real tokens from anomalyco/rune, §7). `carbonfox` preset kept from the old SketchyBar config. Everything can be overridden. |
+| 8 | Look | Default theme `system` (decision 30); `opencode` (real tokens from anomalyco/rune, §7) and `carbonfox` (old SketchyBar config) are presets. Everything can be overridden. |
 | 9 | Displays | One bar per display. Option `displays = "main"`. |
 | 10 | Audience | Personal first, public later. |
-| 11 | Window gap | Set spaceman `[settings.gaps] top = bar.height + 8` by hand in dotfiles. `rebar doctor` warns if it doesn't match. rebar never writes spaceman's config. |
+| 11 | Window gap | Set spaceman `[settings.gaps] top` by hand in dotfiles: at least the bar height, suggested height + 4 (see 27). `rebar doctor` warns when windows would cover the bar. rebar never writes spaceman's config. |
 | 12 | Workspaces default | Show occupied workspaces + the active one, with app icons. |
 | 13 | Wi-Fi | Connected/offline + signal strength only. No SSID, so no Location permission. |
 | 14 | Icons | SF Symbols by default. Any module can use a different symbol, or a font glyph (e.g. Nerd Font) instead. |
@@ -52,6 +52,12 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 22 | Shared ticker | One adaptive `DispatchSourceTimer`: handlers do due work and return seconds until their next duty; the timer arms for the nearest deadline (default 10 s CPU/RAM sample, 30 s RSSI, 30 s workspace safety poll, minute-aligned clock). This replaced a fixed 1 s tick to stay inside the idle-CPU budget. |
 | 23 | Theme presets | Built-in preset style overrides (carbonfox: font, bold, radius 5, `solid`) fold into `[bar]`/`[pill]` only where the user's value still equals the built-in default. |
 | 24 | Mouse | `click`/`scroll` keys are parsed and validated, but mouse handling is deferred past the MVP: panels ignore mouse events. |
+| 25 | Clean default (2026-12-21) | The first default (transparent bar, a grey box per module, 36 pt, bright accent block) read as stickers. Default is now `style = "solid"`: one 26 pt bar on `bg-base` at 92% with a hairline (`pill_border`), 12 pt regular text, secondary modules (`battery`, `cpu`, `ram`, `wifi`, `now_playing`) in `text_muted`, inactive workspaces in `text_faint`, the active workspace as a `pill_bg_hover` capsule with `accent_text`. Wi-Fi, CPU/RAM and the separator are off the default layout. Total top loss: 26 + 8 = 34 pt vs 33 pt for the native menu bar. |
+| 26 | Seeing the bar | `rebar snapshot [--dark\|--light]` renders the live bar off-screen to PNG (no Screen Recording grant). Every visual change is checked with it in both appearances. |
+| 27 | Height (2026-12-21) | 22 pt bar, 16 pt capsule, text stays 12 pt (20 pt forces 11 pt text, 24+ adds only empty space). spaceman `gaps.top = 26` (bar + 4, half the 8 pt window gap): 26 pt lost at the top vs 33 pt for the stock menu bar + gap. `doctor` warns only when `top` < bar height. |
+| 28 | Monochrome default (2026-12-21) | Color only where it carries meaning: app icons show only inside the active workspace capsule (`app_icons = "active"`), the front app is text only, the clock is a muted date + bright time. Text is centered on cap height (optical center) so digits line up with icons. |
+| 29 | Native type (2026-12-21) | Match the macOS menu bar (`NSFont.menuBarFont`: system font 13 pt; status area 22 pt): default `font = "system"` (SF Pro with tabular digits), 13 pt text, 14 pt icons, 18 pt capsule. The front app is bold, like the menu bar's app name. New common key `font_weight`. `SF Mono` stays available. |
+| 30 | System theme default (2026-12-21) | Default `theme = "system"`: native blur background (`bar.blur`), no hairline (new token `bar_border`), AppKit label opacities for text, monochrome active workspace. `opencode` and `carbonfox` stay one line away. Blur is drawn by the window server, not in rebar's memory. |
 
 ## 4. Architecture
 
@@ -127,44 +133,47 @@ Path: `~/.config/rebar/config.toml` (or `$REBAR_CONFIG`). If the file is missing
 ```toml
 version = 1
 
-theme = "opencode"        # opencode | carbonfox | <name of a [themes.<name>] table>
+theme = "system"          # system (macOS menu bar) | opencode | carbonfox | <name of a [themes.<name>] table>
 appearance = "auto"       # auto | dark | light
 
 [bar]
-height   = 36
+height   = 22             # spaceman gaps.top: at least this, suggested height + 4
 displays = "all"          # all | main
-style    = "pills"        # pills | solid | none   (solid = one full-width background)
-padding  = 8              # left/right inset of the whole bar
-gap      = 4              # space between pills
+style    = "solid"        # solid (one bar + hairline) | pills (a box per module) | none
+padding  = 12             # left/right inset of the whole bar
+gap      = 14             # space between modules
 notch    = "avoid"        # avoid | ignore
-font      = "SF Mono"
-font_size = 13
-font_weight = "medium"    # regular | medium | semibold | bold
-icon_size = 13
+font      = "system"      # system (SF Pro, like the menu bar) | SF Mono | any installed font name
+font_size = 13            # macOS menu bar size
+font_weight = "regular"   # regular | medium | semibold | bold
+icon_size = 14
+blur      = true          # system blur behind a solid bar, like the menu bar
 
+# Module boxes (style = "pills") and the active-workspace capsule.
 [pill]
-height    = 24
-radius    = 6
-padding_x = 8
+height    = 18
+radius    = 5
+padding_x = 0
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.
+# Also available: "wifi", "cpu", "ram", "separator", "spacer", e.g. ["cpu", "ram"].
 [layout]
-left   = ["workspaces", "separator", "now_playing"]
-center = ["front_app"]
-right  = ["wifi", "battery", ["cpu", "ram"], "clock"]
+left   = ["workspaces", "now_playing"]
+center = []
+right  = ["front_app", "battery", "clock"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
 pinned    = []            # always shown even if empty, e.g. ["1","2","3","4","5"]
-app_icons = true
+app_icons = "active"      # active | all | none   (true/false = all/none)
 max_icons = 3
 label     = "id"          # id | none
 click     = "none"        # none | switch
 scroll    = false         # scroll wheel → next/prev
 
 [modules.front_app]
-icon      = true          # app icon before the name
+icon      = false         # true = app icon before the name
 max_chars = 40
 
 [modules.now_playing]
@@ -175,8 +184,8 @@ hide_when_paused = true
 icon      = "music.note"
 
 [modules.clock]
-format = "%d/%m %H:%M"    # strftime
-icon   = "calendar"
+format = "%H:%M"          # strftime, drawn in `text`
+date   = "%a %d"          # strftime, drawn first in `text_muted`; "" hides it; icon = "calendar" adds an icon
 
 [modules.cpu]
 format   = "CPU {value}%"
@@ -200,11 +209,11 @@ glyph = "│"
 ### 6.2 Common per-module keys
 
 Every module table also accepts these. Omitted keys inherit from the theme:
-`hidden`, `icon` (SF Symbol name), `icon_glyph` (literal glyph + `icon_font`, e.g. a Nerd Font), `icon_color`, `color`, `background`, `font`, `font_size`, `padding_x`.
+`hidden`, `font_weight`, `icon` (SF Symbol name), `icon_glyph` (literal glyph + `icon_font`, e.g. a Nerd Font), `icon_color`, `color`, `background`, `font`, `font_size`, `padding_x`.
 
 ### 6.3 Themes
 
-`[themes.<name>]` defines or overrides a theme. Every key is optional and falls back to `opencode`. Each color can be one value or a `{ dark = "...", light = "..." }` pair.
+`[themes.<name>]` defines or overrides a theme. Every key is optional and falls back to the `system` tokens (an override of a built-in name applies on top of that theme). Each color can be one value or a `{ dark = "...", light = "..." }` pair.
 
 ```toml
 [themes.mine]
@@ -219,18 +228,36 @@ accent   = "#3b5cf6"
 ### Fonts and presets
 `SF Mono` (or any unresolved name) means the system monospaced font. A preset's style overrides apply only where `[bar]`/`[pill]` still equal their built-in defaults.
 
-### `opencode` (default)
+### `system` (default)
+Looks like it belongs to macOS: the bar is the system blur (`NSVisualEffectView`, `.menu` material, `bar.blur = true`) with no hairline, and text uses AppKit's label opacities. Monochrome: the active workspace is a light fill, not a color.
+
+| rebar role | dark | light |
+|---|---|---|
+| `bar_bg` / `bar_border` | `#00000000` | `#00000000` |
+| `pill_bg` | `#ffffff1a` | `#0000000f` |
+| `pill_bg_hover` (active workspace) | `#ffffff26` | `#0000001a` |
+| `text` (labelColor) | `#ffffff` | `#000000e0` |
+| `text_muted` (secondaryLabel) | `#ffffffb3` | `#000000a6` |
+| `text_faint` (inactive workspaces) | `#ffffff80` | `#00000073` |
+| `accent` | `#0a84ff` | `#007aff` |
+| `accent_text` | `#ffffff` | `#000000e0` |
+| `success` / `warning` / `danger` | `#30d158` / `#ff9f0a` / `#ff453a` | `#248a3d` / `#c93400` / `#d70015` |
+
+`rebar snapshot` cannot capture the real blur (the window server draws it); it paints a stand-in tint instead.
+
+### `opencode`
 Tokens copied verbatim from `anomalyco/rune` → `themes/opencode/assets/theme.json` (v2 keys).
 
 | rebar role | rune token | dark | light |
 |---|---|---|---|
-| `bar_bg` | — | `#00000000` | `#00000000` |
+| `bar_bg` | v2-background-bg-base @ 92% | `#161616eb` | `#ffffffeb` |
+| `bar_border` (hairline) | v2-border-border-base | `#ffffff1a` | `#0000001a` |
 | `pill_bg` | v2-background-bg-layer-01 | `#242424` | `#fafafa` |
 | `pill_bg_hover` | v2-background-bg-layer-02 | `#2e2e2e` | `#f2f2f2` |
 | `pill_border` | v2-border-border-base | `#ffffff1a` | `#0000001a` |
 | `text` | v2-text-text-base | `#fafafa` | `#161616` |
 | `text_muted` | v2-text-text-muted | `#aeaeae` | `#5c5c5c` |
-| `text_faint` | v2-text-text-faint | `#808080` | `#808080` |
+| `text_faint` | v2-text-text-faint (nudged for ≥ 4.5:1 contrast; rune has `#808080`) | `#8a8a8a` | `#707070` |
 | `accent` (active workspace bg) | v2-background-bg-accent | `#3b5cf6` | `#3b5cf6` |
 | `accent_text` | v2-text-text-accent | `#a2bcff` | `#3b5cf6` |
 | `on_accent` (text on accent) | — | `#fafafa` | `#ffffff` |
@@ -255,6 +282,7 @@ rebar doctor              checks: spaceman running? socket reachable? gaps.top �
                           menu bar auto-hide on? config valid? current memory footprint
 rebar service install|uninstall|status    login item via LaunchAgent (~/Library/LaunchAgents/com.rebar.bar.plist)
 rebar bench [seconds]     sample phys_footprint + CPU% of the running bar, print min/avg/max
+rebar snapshot [--dark|--light] [--out DIR]   render the bar to PNG without screen capture
 ```
 
 ## 9. Setup (your machine)
@@ -263,7 +291,7 @@ rebar bench [seconds]     sample phys_footprint + CPU% of the running bar, print
 2. In `~/dotfiles/spaceman/config.toml`:
    ```toml
    [settings.gaps]
-   top = 44   # rebar height 36 + 8
+   top = 26   # rebar height 22 + 4
    ```
 3. Write `~/dotfiles/rebar/config.toml`, symlinked to `~/.config/rebar/config.toml`.
 4. `rebar service install`, then quit SketchyBar (`brew services stop sketchybar`).

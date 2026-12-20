@@ -5,44 +5,47 @@ import Testing
 private let configSpecExample = """
 version = 1
 
-theme = "opencode"        # opencode | carbonfox | <name of a [themes.<name>] table>
+theme = "system"          # system (macOS menu bar) | opencode | carbonfox | <name of a [themes.<name>] table>
 appearance = "auto"       # auto | dark | light
 
 [bar]
-height   = 36
+height   = 22             # spaceman gaps.top: at least this, suggested height + 4
 displays = "all"          # all | main
-style    = "pills"        # pills | solid | none   (solid = one full-width background)
-padding  = 8              # left/right inset of the whole bar
-gap      = 4              # space between pills
+style    = "solid"        # solid (one bar + hairline) | pills (a box per module) | none
+padding  = 12             # left/right inset of the whole bar
+gap      = 14             # space between modules
 notch    = "avoid"        # avoid | ignore
-font     = "SF Mono"
-font_size = 13
-font_weight = "medium"    # regular | medium | semibold | bold
-icon_size = 13
+font      = "system"      # system (SF Pro, like the menu bar) | SF Mono | any installed font name
+font_size = 13            # macOS menu bar size
+font_weight = "regular"   # regular | medium | semibold | bold
+icon_size = 14
+blur      = true          # system blur behind a solid bar, like the menu bar
 
+# Module boxes (style = "pills") and the active-workspace capsule.
 [pill]
-height    = 24
-radius    = 6
-padding_x = 8
+height    = 18
+radius    = 5
+padding_x = 0
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.
+# Also available: "wifi", "cpu", "ram", "separator", "spacer", e.g. ["cpu", "ram"].
 [layout]
-left   = ["workspaces", "separator", "now_playing"]
-center = ["front_app"]
-right  = ["wifi", "battery", ["cpu", "ram"], "clock"]
+left   = ["workspaces", "now_playing"]
+center = []
+right  = ["front_app", "battery", "clock"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
 pinned    = []            # always shown even if empty, e.g. ["1","2","3","4","5"]
-app_icons = true
+app_icons = "active"      # active | all | none   (true/false = all/none)
 max_icons = 3
 label     = "id"          # id | none
 click     = "none"        # none | switch
 scroll    = false         # scroll wheel → next/prev
 
 [modules.front_app]
-icon      = true          # app icon before the name
+icon      = false         # true = app icon before the name
 max_chars = 40
 
 [modules.now_playing]
@@ -53,8 +56,8 @@ hide_when_paused = true
 icon      = "music.note"
 
 [modules.clock]
-format = "%d/%m %H:%M"    # strftime
-icon   = "calendar"
+format = "%H:%M"          # strftime, drawn in `text`
+date   = "%a %d"          # strftime, drawn first in `text_muted`; "" hides it; icon = "calendar" adds an icon
 
 [modules.cpu]
 format   = "CPU {value}%"
@@ -91,15 +94,14 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
 @Test func configLoaderDecodesSpecExample() throws {
     let config = try ConfigLoader.decode(configSpecExample)
     let expected = Config(modules: ModuleConfigs(
-        nowPlaying: NowPlayingConfig(common: CommonModuleConfig(icon: "music.note")),
-        clock: ClockConfig(common: CommonModuleConfig(icon: "calendar"))
+        nowPlaying: NowPlayingConfig(common: CommonModuleConfig(icon: "music.note"))
     ))
     #expect(config == expected)
-    #expect(config.theme == "opencode")
+    #expect(config.theme == "system")
     #expect(config.appearance == .auto)
-    #expect(config.layout.left == [.module("workspaces"), .module("separator"), .module("now_playing")])
-    #expect(config.layout.center == [.module("front_app")])
-    #expect(config.layout.right == [.module("wifi"), .module("battery"), .group(["cpu", "ram"]), .module("clock")])
+    #expect(config.layout.left == [.module("workspaces"), .module("now_playing")])
+    #expect(config.layout.center.isEmpty)
+    #expect(config.layout.right == [.module("front_app"), .module("battery"), .module("clock")])
     #expect(config.modules.workspaces == WorkspacesConfig())
     #expect(config.modules.frontApp == FrontAppConfig())
     #expect(config.modules.nowPlaying.sources == ["spotify", "music"])
@@ -107,8 +109,9 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     #expect(config.modules.nowPlaying.maxChars == 35)
     #expect(config.modules.nowPlaying.hideWhenPaused)
     #expect(config.modules.nowPlaying.common.icon == "music.note")
-    #expect(config.modules.clock.format == "%d/%m %H:%M")
-    #expect(config.modules.clock.common.icon == "calendar")
+    #expect(config.modules.clock.format == "%H:%M")
+    #expect(config.modules.clock.date == "%a %d")
+    #expect(config.modules.clock.common.icon == nil)
     #expect(config.modules.cpu.format == "CPU {value}%")
     #expect(config.modules.cpu.interval == 10)
     #expect(config.modules.ram.format == "RAM {value}%")
@@ -130,10 +133,10 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     """)
     #expect(partial.appearance == .dark)
     #expect(partial.bar.height == 40)
-    #expect(partial.bar.style == .pills)
+    #expect(partial.bar.style == .solid)
     #expect(partial.bar.fontWeight == .semibold)
     #expect(partial.pill.border)
-    #expect(partial.pill.radius == 6)
+    #expect(partial.pill.radius == 5)
     #expect(partial.layout == LayoutConfig())
     #expect(partial.modules == ModuleConfigs())
 

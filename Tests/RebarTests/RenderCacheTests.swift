@@ -118,7 +118,8 @@ import Testing
         let sfMonoWidth = renderer.width(sample, font: font("SF Mono", size: size, weight: weight))
 
         #expect(abs(sfMonoWidth - expected) < 0.001)
-        #expect(abs(renderer.width(sample, font: font("", size: size, weight: weight)) - expected) < 0.001)
+        // "" now means the proportional system font, like "system".
+        #expect(abs(renderer.width(sample, font: font("", size: size, weight: weight)) - expected) > 0.1)
         #expect(abs(renderer.width(sample, font: font("sf mono", size: size, weight: weight)) - expected) < 0.001)
         #expect(abs(renderer.width(sample, font: font("NoSuchFont-rebar", size: size, weight: weight)) - expected) < 0.001)
 

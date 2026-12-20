@@ -34,6 +34,13 @@ enum WorkspacesLabel: String, Sendable, Equatable, CaseIterable {
     case none
 }
 
+/// Which workspaces show their app icons (`true`/`false` are accepted as `all`/`none`).
+enum WorkspacesAppIcons: String, Sendable, Equatable, CaseIterable {
+    case active
+    case all
+    case none
+}
+
 enum WorkspacesClick: String, Sendable, Equatable, CaseIterable {
     case none
     case `switch`
@@ -47,22 +54,24 @@ enum WifiShow: String, Sendable, Equatable, CaseIterable {
 // MARK: - Bar / pill / layout
 
 struct BarConfig: Sendable, Equatable {
-    var height: Double = 36
+    var height: Double = 22
     var displays: BarDisplays = .all
-    var style: BarStyle = .pills
-    var padding: Double = 8
-    var gap: Double = 4
+    var style: BarStyle = .solid
+    var padding: Double = 12
+    var gap: Double = 14
     var notch: NotchMode = .avoid
-    var font: String = "SF Mono"
+    var font: String = "system"
     var fontSize: Double = 13
-    var fontWeight: FontWeight = .medium
-    var iconSize: Double = 13
+    var fontWeight: FontWeight = .regular
+    var iconSize: Double = 14
+    /// System blur behind a `solid` bar, like the macOS menu bar.
+    var blur: Bool = true
 }
 
 struct PillConfig: Sendable, Equatable {
-    var height: Double = 24
-    var radius: Double = 6
-    var paddingX: Double = 8
+    var height: Double = 18
+    var radius: Double = 5
+    var paddingX: Double = 0
     var border: Bool = false
 }
 
@@ -80,13 +89,11 @@ enum LayoutSlot: Sendable, Equatable {
 
 struct LayoutConfig: Sendable, Equatable {
     var left: [LayoutSlot] = [
-        .module("workspaces"), .module("separator"), .module("now_playing"),
+        .module("workspaces"), .module("now_playing"),
     ]
-    var center: [LayoutSlot] = [
-        .module("front_app"),
-    ]
+    var center: [LayoutSlot] = []
     var right: [LayoutSlot] = [
-        .module("wifi"), .module("battery"), .group(["cpu", "ram"]), .module("clock"),
+        .module("front_app"), .module("battery"), .module("clock"),
     ]
 }
 
@@ -95,6 +102,7 @@ struct LayoutConfig: Sendable, Equatable {
 /// Keys accepted by every module table (SPEC §6.2). `nil` means "not set".
 struct CommonModuleConfig: Sendable, Equatable {
     var hidden: Bool?
+    var fontWeight: FontWeight?
     var icon: String?
     var iconGlyph: String?
     var iconFont: String?
@@ -109,7 +117,7 @@ struct CommonModuleConfig: Sendable, Equatable {
 struct WorkspacesConfig: Sendable, Equatable {
     var show: WorkspacesShow = .occupied
     var pinned: [String] = []
-    var appIcons: Bool = true
+    var appIcons: WorkspacesAppIcons = .active
     var maxIcons: Int = 3
     var label: WorkspacesLabel = .id
     var click: WorkspacesClick = .none
@@ -118,7 +126,7 @@ struct WorkspacesConfig: Sendable, Equatable {
 }
 
 struct FrontAppConfig: Sendable, Equatable {
-    var icon: Bool = true
+    var icon: Bool = false
     var maxChars: Int = 40
     var common: CommonModuleConfig = CommonModuleConfig()
 }
@@ -132,7 +140,9 @@ struct NowPlayingConfig: Sendable, Equatable {
 }
 
 struct ClockConfig: Sendable, Equatable {
-    var format: String = "%d/%m %H:%M"
+    var format: String = "%H:%M"
+    /// Drawn before `format` in `text_muted`; empty hides it.
+    var date: String = "%a %d"
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
@@ -185,7 +195,7 @@ struct ModuleConfigs: Sendable, Equatable {
 
 struct Config: Sendable, Equatable {
     var version: Int = 1
-    var theme: String = "opencode"
+    var theme: String = "system"
     var appearance: Appearance = .auto
     var bar: BarConfig = BarConfig()
     var pill: PillConfig = PillConfig()

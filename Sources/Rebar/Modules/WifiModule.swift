@@ -7,7 +7,7 @@ enum WifiModule: BarModuleRenderer {
         let cfg = context.config.modules.wifi
         if ModuleSupport.hidden(cfg.common) { return [] }
 
-        let style = ModuleSupport.style(common: cfg.common, ctx: context)
+        let style = ModuleSupport.style(common: cfg.common, ctx: context, muted: true)
         let connected = context.state.network.isConnected
         let defaultSymbol = connected ? "wifi" : "wifi.slash"
         let iconColor = connected ? style.iconColor : context.tokens.textMuted

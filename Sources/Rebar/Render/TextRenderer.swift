@@ -86,9 +86,8 @@ final class TextRenderer {
         guard !text.isEmpty else { return }
         let ctFont = ctFont(for: font)
         let line = cachedLine(for: text, font: font, color: color)
-        let ascent = CTFontGetAscent(ctFont)
-        let descent = CTFontGetDescent(ctFont)
-        let baseline = CGFloat(centerY) - (ascent - descent) / 2
+        // Optical centering: capitals and digits sit centered, not the full line box.
+        let baseline = CGFloat(centerY) - CTFontGetCapHeight(ctFont) / 2
         context.saveGState()
         context.textMatrix = .identity
         context.textPosition = CGPoint(x: CGFloat(x), y: baseline)
@@ -135,13 +134,15 @@ final class TextRenderer {
         return resolved
     }
 
-    /// `""`, case-insensitive `"SF Mono"`, and unresolvable names use the system monospaced font.
+    /// `"system"`/`"SF Pro"`/`""` use the menu bar's system font with tabular digits;
+    /// `"SF Mono"` and unresolvable names use the system monospaced font.
     /// Named fonts keep their face, with bold symbolic traits for semibold/bold when available.
     private static func resolveFont(_ font: ResolvedFont) -> CTFont {
         let size = CGFloat(font.size)
         let name = font.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let usesSystemMono = name.isEmpty || name.caseInsensitiveCompare("SF Mono") == .orderedSame
-        if !usesSystemMono, let named = NSFont(name: name, size: size) {
+        let usesSystem = name.isEmpty || ["system", "sf pro"].contains(name.lowercased())
+        let usesSystemMono = name.caseInsensitiveCompare("SF Mono") == .orderedSame
+        if !usesSystem, !usesSystemMono, let named = NSFont(name: name, size: size) {
             let weighted = weightedNamedFont(named, size: size, weight: font.weight) ?? named
             return weighted as CTFont
         }
@@ -152,6 +153,7 @@ final class TextRenderer {
         case .semibold: weight = .semibold
         case .bold: weight = .bold
         }
+        if usesSystem { return NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight) as CTFont }
         return NSFont.monospacedSystemFont(ofSize: size, weight: weight) as CTFont
     }
 

@@ -55,6 +55,8 @@ enum CLIUsage {
       rebar service install|uninstall|status
                                          manage the login item (LaunchAgent com.rebar.bar)
       rebar bench [seconds]              sample memory and CPU of the running bar (default 60)
+      rebar snapshot [--dark|--light] [--out DIR] [--delay S]
+                                         render each display's bar to PNG (default ./snapshots)
       rebar --help, -h                   show this help
       rebar --version, -V                print the version
 

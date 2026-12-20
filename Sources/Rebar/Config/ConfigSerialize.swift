@@ -37,6 +37,7 @@ enum ConfigSerializer {
             "font_size = \(Emitter.number(bar.fontSize))",
             "font_weight = \(Emitter.string(bar.fontWeight.rawValue))",
             "icon_size = \(Emitter.number(bar.iconSize))",
+            "blur = \(Emitter.bool(bar.blur))",
         ]
     }
 
@@ -57,7 +58,7 @@ enum ConfigSerializer {
             fields: [
                 "show = \(Emitter.string(m.workspaces.show.rawValue))",
                 "pinned = \(Emitter.stringArray(m.workspaces.pinned))",
-                "app_icons = \(Emitter.bool(m.workspaces.appIcons))",
+                "app_icons = \(Emitter.string(m.workspaces.appIcons.rawValue))",
                 "max_icons = \(Emitter.int(m.workspaces.maxIcons))",
                 "label = \(Emitter.string(m.workspaces.label.rawValue))",
                 "click = \(Emitter.string(m.workspaces.click.rawValue))",
@@ -89,7 +90,7 @@ enum ConfigSerializer {
         )
         appendModule(
             "clock",
-            fields: ["format = \(Emitter.string(m.clock.format))"] + commonFields(m.clock.common),
+            fields: ["format = \(Emitter.string(m.clock.format))", "date = \(Emitter.string(m.clock.date))"] + commonFields(m.clock.common),
             to: &lines
         )
         appendModule(
@@ -147,6 +148,7 @@ enum ConfigSerializer {
         if let value = common.background { fields.append("background = \(Emitter.color(value))") }
         if let value = common.font { fields.append("font = \(Emitter.string(value))") }
         if let value = common.fontSize { fields.append("font_size = \(Emitter.number(value))") }
+        if let value = common.fontWeight { fields.append("font_weight = \(Emitter.string(value.rawValue))") }
         if let value = common.paddingX { fields.append("padding_x = \(Emitter.number(value))") }
         return fields
     }
@@ -165,7 +167,7 @@ enum ConfigSerializer {
     private static func themeFields(_ overrides: ThemeOverrides) -> [String] {
         var fields: [String] = []
         let pairs: [(String, ColorPair?)] = [
-            ("bar_bg", overrides.barBg), ("pill_bg", overrides.pillBg), ("pill_bg_hover", overrides.pillBgHover),
+            ("bar_bg", overrides.barBg), ("bar_border", overrides.barBorder), ("pill_bg", overrides.pillBg), ("pill_bg_hover", overrides.pillBgHover),
             ("pill_border", overrides.pillBorder), ("text", overrides.text), ("text_muted", overrides.textMuted),
             ("text_faint", overrides.textFaint), ("accent", overrides.accent), ("accent_text", overrides.accentText),
             ("on_accent", overrides.onAccent), ("success", overrides.success), ("warning", overrides.warning),

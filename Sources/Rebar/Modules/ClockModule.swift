@@ -1,6 +1,6 @@
 import Foundation
 
-/// Clock module: strftime-formatted local time with a calendar icon.
+/// Clock module: muted strftime date, then the time (icon only when configured).
 @MainActor
 enum ClockModule: BarModuleRenderer {
     static func render(_ context: ModuleContext) -> [RenderElement] {
@@ -9,10 +9,15 @@ enum ClockModule: BarModuleRenderer {
 
         let style = ModuleSupport.style(common: cfg.common, ctx: context)
         let label = format(cfg.format, date: context.now)
+        let date = cfg.date.isEmpty ? "" : format(cfg.date, date: context.now)
 
         var elements: [RenderElement] = []
-        if let icon = ModuleSupport.icon(common: cfg.common, defaultSymbol: "calendar", style: style) {
+        if let icon = ModuleSupport.icon(common: cfg.common, defaultSymbol: nil, style: style) {
             elements.append(icon)
+        }
+        if !date.isEmpty {
+            elements.append(ModuleSupport.text(date, style: style, color: cfg.common.color ?? context.tokens.textMuted))
+            elements.append(RenderElement(.space(4)))
         }
         elements.append(ModuleSupport.text(label, style: style))
         return ModuleSupport.wrap(elements, style: style, ctx: context)

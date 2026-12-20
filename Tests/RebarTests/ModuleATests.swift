@@ -95,7 +95,7 @@ struct ModuleATests {
     @Test func workspacesOccupiedPinnedAndActive() throws {
         var config = Config()
         config.modules.workspaces.pinned = ["2"]
-        config.modules.workspaces.appIcons = false
+        config.modules.workspaces.appIcons = .none
         let state = BarState(
             workspace: WorkspaceSnapshot(
                 available: true,
@@ -123,18 +123,18 @@ struct ModuleATests {
         // Display D1 is active on "3"; "1" is active on the other display.
         #expect(moduleAChipStyle(chips[0])?.background == nil)
         #expect(moduleAChipStyle(chips[1])?.background == nil)
-        #expect(moduleAChipStyle(chips[2])?.background == ctx.tokens.accent)
+        #expect(moduleAChipStyle(chips[2])?.background == ctx.tokens.pillBgHover)
         #expect(moduleAChipStyle(chips[2])?.cornerRadius == ctx.resolved.pill.radius)
-        #expect(moduleAChipStyle(chips[2])?.paddingX == 4)
-        #expect(moduleAChipTextColor(chips[0]) == ctx.tokens.accentText)
-        #expect(moduleAChipTextColor(chips[1]) == ctx.tokens.textMuted)
-        #expect(moduleAChipTextColor(chips[2]) == ctx.tokens.onAccent)
+        #expect(moduleAChipStyle(chips[2])?.paddingX == 6)
+        #expect(moduleAChipTextColor(chips[0]) == ctx.tokens.textMuted)
+        #expect(moduleAChipTextColor(chips[1]) == ctx.tokens.textFaint)
+        #expect(moduleAChipTextColor(chips[2]) == ctx.tokens.accentText)
     }
 
     @Test func workspacesHighlightsOwnDisplay() throws {
         var config = Config()
         config.modules.workspaces.pinned = ["2"]
-        config.modules.workspaces.appIcons = false
+        config.modules.workspaces.appIcons = .none
         let state = BarState(
             workspace: WorkspaceSnapshot(
                 available: true,
@@ -152,15 +152,15 @@ struct ModuleATests {
         let ctx = moduleAContext(config: config, state: state, display: moduleASecondaryDisplay)
         let chips = moduleAChips(WorkspacesModule.render(ctx))
         try #require(chips.count == 3)
-        #expect(moduleAChipStyle(chips[0])?.background == ctx.tokens.accent)
+        #expect(moduleAChipStyle(chips[0])?.background == ctx.tokens.pillBgHover)
         #expect(moduleAChipStyle(chips[2])?.background == nil)
-        #expect(moduleAChipTextColor(chips[0]) == ctx.tokens.onAccent)
-        #expect(moduleAChipTextColor(chips[2]) == ctx.tokens.accentText)
+        #expect(moduleAChipTextColor(chips[0]) == ctx.tokens.accentText)
+        #expect(moduleAChipTextColor(chips[2]) == ctx.tokens.textMuted)
     }
 
     @Test func workspacesPausedDimsWithoutAccent() throws {
         var config = Config()
-        config.modules.workspaces.appIcons = false
+        config.modules.workspaces.appIcons = .none
         let state = BarState(
             workspace: WorkspaceSnapshot(
                 available: true,
@@ -180,7 +180,7 @@ struct ModuleATests {
     @Test func workspacesShowAllRendersTen() {
         var config = Config()
         config.modules.workspaces.show = .all
-        config.modules.workspaces.appIcons = false
+        config.modules.workspaces.appIcons = .none
         let state = BarState(
             workspace: WorkspaceSnapshot(available: true, paused: false, occupied: [], displays: [])
         )
@@ -194,7 +194,7 @@ struct ModuleATests {
     @Test func workspacesLabelNoneOmitsText() throws {
         var config = Config()
         config.modules.workspaces.label = .none
-        config.modules.workspaces.appIcons = false
+        config.modules.workspaces.appIcons = .none
         config.modules.workspaces.pinned = ["1", "2"]
         let state = BarState(
             workspace: WorkspaceSnapshot(available: true, paused: false, occupied: [], displays: [])
@@ -208,6 +208,7 @@ struct ModuleATests {
     @Test func workspacesAppIconsLimitedByMaxIcons() throws {
         var config = Config()
         config.modules.workspaces.label = .none
+        config.modules.workspaces.appIcons = .all
         config.modules.workspaces.maxIcons = 2
         let apps = (1...5).map { WorkspaceApp(pid: Int32($0), launchedAt: nil) }
         let state = BarState(
@@ -221,8 +222,8 @@ struct ModuleATests {
         let chips = moduleAChips(WorkspacesModule.render(moduleAContext(config: config, state: state)))
         try #require(chips.count == 1)
         #expect(moduleAChipChildren(chips[0]) == [
-            RenderElement(.appIcon(pid: 1, size: 12)),
-            RenderElement(.appIcon(pid: 2, size: 12)),
+            RenderElement(.appIcon(pid: 1, size: 14)),
+            RenderElement(.appIcon(pid: 2, size: 14)),
         ])
     }
 
@@ -235,7 +236,7 @@ struct ModuleATests {
 
     @Test func workspacesWrapsCommonBackground() throws {
         var config = Config()
-        config.modules.workspaces.appIcons = false
+        config.modules.workspaces.appIcons = .none
         config.modules.workspaces.pinned = ["1"]
         let custom = ColorPair(both: RGBA(r: 0.1, g: 0.2, b: 0.3))
         config.modules.workspaces.common.background = custom
@@ -250,7 +251,7 @@ struct ModuleATests {
             return
         }
         #expect(background == custom)
-        #expect(cornerRadius == 6)
+        #expect(cornerRadius == 5)
         #expect(paddingX == 5)
         #expect(children.count == 1)
     }
@@ -269,11 +270,12 @@ struct ModuleATests {
     @Test func frontAppTruncatesAndTogglesIcon() {
         var config = Config()
         config.modules.frontApp.maxChars = 10
+        config.modules.frontApp.icon = true
         let state = BarState(frontApp: FrontAppInfo(name: "A very long application name", bundleID: nil, pid: 42))
         let ctx = moduleAContext(config: config, state: state)
-        let font = ResolvedFont(name: "SF Mono", size: 13, weight: .medium)
+        let font = ResolvedFont(name: "system", size: 13, weight: .bold)
         #expect(FrontAppModule.render(ctx) == [
-            RenderElement(.appIcon(pid: 42, size: 13)),
+            RenderElement(.appIcon(pid: 42, size: 14)),
             RenderElement(.text("A very lo…", font: font, color: ctx.tokens.text)),
         ])
 
@@ -296,7 +298,7 @@ struct ModuleATests {
         let expected = RenderElement(
             .text(
                 "│",
-                font: ResolvedFont(name: "SF Mono", size: 13, weight: .medium),
+                font: ResolvedFont(name: "system", size: 13, weight: .regular),
                 color: ctx.tokens.textFaint
             )
         )
@@ -313,7 +315,7 @@ struct ModuleATests {
         let expected = RenderElement(
             .text("|", font: moduleASeparatorFont(ctx), color: custom)
         )
-        #expect(moduleASeparatorFont(ctx) == ResolvedFont(name: "SF Mono", size: 11, weight: .medium))
+        #expect(moduleASeparatorFont(ctx) == ResolvedFont(name: "system", size: 11, weight: .regular))
         #expect(SeparatorModule.render(ctx) == [expected])
 
         config.modules.separator.common.hidden = true

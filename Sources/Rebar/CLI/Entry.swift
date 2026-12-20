@@ -28,6 +28,8 @@ struct RebarMain {
             status = DoctorCommand.run(rest)
         case "bench":
             status = BenchCommand.run(rest)
+        case "snapshot":
+            status = Snapshot.run(rest)
         case "service":
             status = ServiceCommand.run(rest)
         default:

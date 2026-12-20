@@ -14,7 +14,7 @@ enum NowPlayingModule: BarModuleRenderer {
         let title = (info.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if artist.isEmpty && title.isEmpty { return [] }
 
-        let style = ModuleSupport.style(common: cfg.common, ctx: context)
+        let style = ModuleSupport.style(common: cfg.common, ctx: context, muted: true)
         let filled = ModuleSupport.fill(cfg.format, ["artist": artist, "title": title])
         let cleaned: String
         if artist.isEmpty || title.isEmpty {

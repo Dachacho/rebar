@@ -24,7 +24,7 @@ private func themeDecodeFailure(_ source: String, path: String? = nil) -> Config
 /// Immutable rich config built with memberwise initializers.
 private func themeRichConfig() -> Config {
     let workspaces = WorkspacesConfig(
-        show: .all, pinned: ["1", "2", "5"], appIcons: false, maxIcons: 5,
+        show: .all, pinned: ["1", "2", "5"], appIcons: .none, maxIcons: 5,
         label: .none, click: .switch, scroll: true,
         common: CommonModuleConfig(
             hidden: false, icon: "square.grid.2x2", iconGlyph: "W", iconFont: "Nerd Font",
@@ -90,20 +90,21 @@ private func themeRichConfig() -> Config {
 // MARK: - Theme resolution
 
 @Test func themeResolverOpencodeTokensMatchSpec() throws {
-    let config = Config()
+    let config = Config(theme: "opencode")
     let resolved = ThemeResolver.resolve(config)
     #expect(resolved.config == config)
     #expect(resolved.theme.styleOverrides == nil)
     #expect(resolved.bar == BarConfig())
     #expect(resolved.pill == PillConfig())
     let tokens = resolved.theme.tokens
-    #expect(tokens.barBg == themePair("#00000000"))
+    #expect(tokens.barBg == themePair("#161616eb", "#ffffffeb"))
+    #expect(tokens.barBorder == themePair("#ffffff1a", "#0000001a"))
     #expect(tokens.pillBg == themePair("#242424", "#fafafa"))
     #expect(tokens.pillBgHover == themePair("#2e2e2e", "#f2f2f2"))
     #expect(tokens.pillBorder == themePair("#ffffff1a", "#0000001a"))
     #expect(tokens.text == themePair("#fafafa", "#161616"))
     #expect(tokens.textMuted == themePair("#aeaeae", "#5c5c5c"))
-    #expect(tokens.textFaint == themePair("#808080"))
+    #expect(tokens.textFaint == themePair("#8a8a8a", "#707070"))
     #expect(tokens.accent == themePair("#3b5cf6"))
     #expect(tokens.accentText == themePair("#a2bcff", "#3b5cf6"))
     #expect(tokens.onAccent == themePair("#fafafa", "#ffffff"))
@@ -134,7 +135,8 @@ private func themeRichConfig() -> Config {
     #expect(tokens.warning == themePair("#f2cf76"))
     #expect(tokens.danger == themePair("#ee5396"))
     let expectedStyle = ThemeStyleOverrides(
-        font: "JetBrainsMono Nerd Font", fontWeight: .bold, pillRadius: 5, barStyle: .solid
+        font: "JetBrainsMono Nerd Font", fontWeight: .bold, pillRadius: 5, barStyle: .solid,
+        barHeight: 36, barPadding: 8, barGap: 4, fontSize: 13, iconSize: 13, pillHeight: 24, pillPaddingX: 8
     )
     #expect(resolved.theme.styleOverrides == expectedStyle)
     #expect(resolved.theme.styleOverrides?.font == "JetBrainsMono Nerd Font")
@@ -142,7 +144,7 @@ private func themeRichConfig() -> Config {
     #expect(resolved.theme.styleOverrides?.pillRadius == 5)
     #expect(resolved.theme.styleOverrides?.barStyle == .solid)
     #expect(resolved.config.theme == "carbonfox")
-    #expect(resolved.config.bar.style == .pills)
+    #expect(resolved.config.bar.style == .solid)
     #expect(resolved.bar.style == .solid)
     #expect(resolved.bar.font == "JetBrainsMono Nerd Font")
     #expect(resolved.bar.fontWeight == .bold)
@@ -157,13 +159,13 @@ private func themeRichConfig() -> Config {
 @Test func themeResolverCarbonfoxKeepsExplicitUserStyle() throws {
     let config = Config(
         theme: "carbonfox",
-        bar: BarConfig(style: .none, font: "Menlo", fontWeight: .regular),
+        bar: BarConfig(style: .none, font: "Menlo", fontWeight: .semibold),
         pill: PillConfig(radius: 9)
     )
     let resolved = ThemeResolver.resolve(config)
     #expect(resolved.bar.style == .none)
     #expect(resolved.bar.font == "Menlo")
-    #expect(resolved.bar.fontWeight == .regular)
+    #expect(resolved.bar.fontWeight == .semibold)
     #expect(resolved.pill.radius == 9)
     #expect(resolved.theme.styleOverrides?.barStyle == .solid)
     #expect(resolved.theme.styleOverrides?.font == "JetBrainsMono Nerd Font")
@@ -236,7 +238,7 @@ private func themeRichConfig() -> Config {
     #expect(resolved.bar.style == .solid)
     #expect(resolved.pill.radius == 5)
 
-    let open = Config(themes: [
+    let open = Config(theme: "opencode", themes: [
         "opencode": ThemeOverrides(danger: themePair("#abcdef")),
         "unused": ThemeOverrides(accent: themePair("#000000")),
     ])
@@ -315,7 +317,7 @@ private func themeRichConfig() -> Config {
 @Test func configSerializerRoundTripsFrontAppSymbolAndQuotedThemeNames() throws {
     let front = Config(
         modules: ModuleConfigs(frontApp: FrontAppConfig(
-            maxChars: 24, common: CommonModuleConfig(icon: "app.fill")
+            icon: true, maxChars: 24, common: CommonModuleConfig(icon: "app.fill")
         ))
     )
     let frontDecoded = try ConfigLoader.decode(ConfigSerializer.toTOML(front))

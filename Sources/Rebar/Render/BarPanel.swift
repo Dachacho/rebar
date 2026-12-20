@@ -7,6 +7,8 @@ import QuartzCore
 final class BarPanel: NSPanel {
     /// Root Core Animation layer; pill layers are sublayers of this layer.
     let rootLayer = SlotLayer()
+    /// System blur behind the bar (`bar.blur`), like the macOS menu bar's material.
+    private let backdrop = NSVisualEffectView()
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -42,7 +44,25 @@ final class BarPanel: NSPanel {
         isMovableByWindowBackground = false
     }
 
+    /// Shows or hides the system blur and pins the panel's appearance so the
+    /// material matches the bar's resolved light/dark mode.
+    func applyBackdrop(blur: Bool, dark: Bool) {
+        let name: NSAppearance.Name = dark ? .darkAqua : .aqua
+        if appearance?.name != name { appearance = NSAppearance(named: name) }
+        if backdrop.isHidden == blur { backdrop.isHidden = !blur }
+    }
+
     private func configureContent(size: CGSize) {
+        let container = NSView(frame: CGRect(origin: .zero, size: size))
+        container.autoresizingMask = [.width, .height]
+        backdrop.frame = container.bounds
+        backdrop.autoresizingMask = [.width, .height]
+        backdrop.material = .menu
+        backdrop.blendingMode = .behindWindow
+        backdrop.state = .active
+        backdrop.isHidden = true
+        container.addSubview(backdrop)
+
         let host = NSView(frame: CGRect(origin: .zero, size: size))
         host.wantsLayer = true
         host.autoresizingMask = [.width, .height]
@@ -58,6 +78,7 @@ final class BarPanel: NSPanel {
         rootLayer.needsDisplayOnBoundsChange = true
         host.layer?.addSublayer(rootLayer)
 
-        contentView = host
+        container.addSubview(host)
+        contentView = container
     }
 }

@@ -59,11 +59,11 @@ func nowPlayingFormatsArtistAndTitle() {
 
     let icon = moduleBSymbol(elements.first)
     #expect(icon?.name == "music.note")
-    #expect(icon?.color == ctx.tokens.text)
+    #expect(icon?.color == ctx.tokens.textMuted)
 
     let text = moduleBText(elements.last)
     #expect(text?.text == "Artist – Title")
-    #expect(text?.color == ctx.tokens.text)
+    #expect(text?.color == ctx.tokens.textMuted)
 
     var config = Config()
     config.modules.nowPlaying.format = "{title} by {artist}"
@@ -147,12 +147,13 @@ func clockFormatsFixedDateAndIcon() throws {
 
     var config = Config()
     config.modules.clock.format = "%Y-%m-%d %H:%M"
+    let dated = ClockModule.render(moduleBContext(config: config, now: date))
+    #expect(dated.count == 3)
+    #expect(moduleBText(dated.first)?.text == "Thu 05")
+    config.modules.clock.date = ""
     let ctx = moduleBContext(config: config, now: date)
     let elements = ClockModule.render(ctx)
-    #expect(elements.count == 2)
-    let icon = moduleBSymbol(elements.first)
-    #expect(icon?.name == "calendar")
-    #expect(icon?.color == ctx.tokens.text)
+    #expect(elements.count == 1)
     let text = moduleBText(elements.last)
     #expect(text?.text == "2026-03-05 09:07")
     #expect(text?.color == ctx.tokens.text)
@@ -177,12 +178,12 @@ func cpuAndRamFormatRoundedValues() {
     let cpu = CpuModule.render(ctx)
     #expect(cpu.count == 1)
     #expect(moduleBText(cpu.first)?.text == "C 13%")
-    #expect(moduleBText(cpu.first)?.color == ctx.tokens.text)
+    #expect(moduleBText(cpu.first)?.color == ctx.tokens.textMuted)
 
     let ram = RamModule.render(ctx)
     #expect(ram.count == 1)
     #expect(moduleBText(ram.first)?.text == "R 73%")
-    #expect(moduleBText(ram.first)?.color == ctx.tokens.text)
+    #expect(moduleBText(ram.first)?.color == ctx.tokens.textMuted)
 
     var withIcons = config
     withIcons.modules.cpu.common.icon = "cpu"
@@ -213,19 +214,21 @@ func batteryWarnsBelowThresholdAndHiddenWhenAbsent() {
     state.battery = BatteryInfo(percent: 15.4, isPresent: true, isCharging: false)
     let lowCtx = moduleBContext(state: state)
     let low = BatteryModule.render(lowCtx)
-    #expect(low.count == 1)
-    #expect(moduleBText(low.first)?.text == "15%")
-    #expect(moduleBText(low.first)?.color == lowCtx.tokens.warning)
+    #expect(low.count == 2)
+    #expect(moduleBSymbol(low.first)?.name == "battery.25")
+    #expect(moduleBText(low.last)?.text == "15%")
+    #expect(moduleBText(low.last)?.color == lowCtx.tokens.warning)
 
     // Charging suppresses the warning color.
     state.battery = BatteryInfo(percent: 15, isPresent: true, isCharging: true)
     let chargingCtx = moduleBContext(state: state)
-    #expect(moduleBText(BatteryModule.render(chargingCtx).first)?.color == chargingCtx.tokens.text)
+    #expect(moduleBSymbol(BatteryModule.render(chargingCtx).first)?.name == "battery.100.bolt")
+    #expect(moduleBText(BatteryModule.render(chargingCtx).last)?.color == chargingCtx.tokens.textMuted)
 
     // At the threshold is not below it.
     state.battery = BatteryInfo(percent: 20, isPresent: true, isCharging: false)
     let okCtx = moduleBContext(state: state)
-    #expect(moduleBText(BatteryModule.render(okCtx).first)?.color == okCtx.tokens.text)
+    #expect(moduleBText(BatteryModule.render(okCtx).last)?.color == okCtx.tokens.textMuted)
 
     // Custom format and icon override.
     var config = Config()
@@ -255,7 +258,7 @@ func wifiOnlineOfflineSymbols() {
     #expect(online.count == 1)
     let onlineIcon = moduleBSymbol(online.first)
     #expect(onlineIcon?.name == "wifi")
-    #expect(onlineIcon?.color == onlineCtx.tokens.text)
+    #expect(onlineIcon?.color == onlineCtx.tokens.textMuted)
 
     state.network = NetworkInfo(isConnected: false, rssi: nil)
     let offlineCtx = moduleBContext(state: state)
@@ -278,7 +281,7 @@ func wifiShowsLabelInIconLabelMode() {
     #expect(moduleBSymbol(online.first)?.name == "wifi")
     let onlineLabel = moduleBText(online.last)
     #expect(onlineLabel?.text == "online")
-    #expect(onlineLabel?.color == onlineCtx.tokens.text)
+    #expect(onlineLabel?.color == onlineCtx.tokens.textMuted)
 
     state.network = NetworkInfo(isConnected: false, rssi: nil)
     let offlineCtx = moduleBContext(config: config, state: state)
@@ -307,7 +310,7 @@ func wifiUsesGlyphAndCustomIcon() {
 
     state.network = NetworkInfo(isConnected: true, rssi: -40)
     let onlineCtx = moduleBContext(config: config, state: state)
-    #expect(moduleBGlyph(WifiModule.render(onlineCtx).first)?.color == onlineCtx.tokens.text)
+    #expect(moduleBGlyph(WifiModule.render(onlineCtx).first)?.color == onlineCtx.tokens.textMuted)
 
     config.modules.wifi.common.iconGlyph = nil
     config.modules.wifi.common.icon = "antenna.radiowaves.left.and.right"
@@ -356,7 +359,7 @@ func modulesWrapWhenBackgroundConfigured() {
         Issue.record("expected a wrapped chip")
         return
     }
-    #expect(children.count == 2)
+    #expect(children.count == 3) // muted date, space, time
     #expect(bg == background)
     #expect(radius == ctx.resolved.pill.radius)
     #expect(paddingX == 4)

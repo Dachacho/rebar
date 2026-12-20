@@ -80,7 +80,7 @@ enum FontWeight: String, Sendable, Equatable, Hashable, CaseIterable {
     case bold
 }
 
-/// A font request. `name` equal to "" or "SF Mono" means the system monospaced font.
+/// A font request. `name` "system" (or "") is the menu bar font, "SF Mono" the system monospaced font.
 struct ResolvedFont: Sendable, Equatable, Hashable {
     var name: String
     var size: Double
@@ -92,6 +92,8 @@ struct ResolvedFont: Sendable, Equatable, Hashable {
 /// The 13 theme roles from SPEC §7.
 struct ThemeTokens: Sendable, Equatable {
     var barBg: ColorPair
+    /// Hairline along the bar's bottom edge (`style = "solid"`); clear hides it.
+    var barBorder: ColorPair
     var pillBg: ColorPair
     var pillBgHover: ColorPair
     var pillBorder: ColorPair
@@ -106,9 +108,10 @@ struct ThemeTokens: Sendable, Equatable {
     var danger: ColorPair
 }
 
-/// Every key is optional; missing keys fall back to `opencode`.
+/// Every key is optional; missing keys fall back to `system`.
 struct ThemeOverrides: Sendable, Equatable {
     var barBg: ColorPair?
+    var barBorder: ColorPair?
     var pillBg: ColorPair?
     var pillBgHover: ColorPair?
     var pillBorder: ColorPair?
@@ -129,6 +132,13 @@ struct ThemeStyleOverrides: Sendable, Equatable {
     var fontWeight: FontWeight?
     var pillRadius: Double?
     var barStyle: BarStyle?
+    var barHeight: Double?
+    var barPadding: Double?
+    var barGap: Double?
+    var fontSize: Double?
+    var iconSize: Double?
+    var pillHeight: Double?
+    var pillPaddingX: Double?
 }
 
 struct ResolvedTheme: Sendable, Equatable {

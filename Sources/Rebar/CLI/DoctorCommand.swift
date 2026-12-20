@@ -74,15 +74,16 @@ enum DoctorCommand {
 
     // MARK: - gaps.top
 
-    /// SPEC §3 decision 11: spaceman `[settings.gaps] top` should be >= bar height + 8.
+    /// SPEC §3 decision 11: spaceman `[settings.gaps] top` must be >= bar height or windows
+    /// cover the bar; bar height + 4 is the suggested value.
     static func checkGapsTop(config: Config?) -> Check {
         let fallbackHeight = Config().bar.height
         let candidate = config?.bar.height ?? fallbackHeight
         // Config validation already bounds this; guard anyway so Int(_:) can never trap.
         let height = candidate.isFinite && candidate > 0 && candidate < 100_000 ? candidate : fallbackHeight
-        let expected = Int(height) + 8
+        let expected = Int(height.rounded(.up))
         let path = RebarPaths.spacemanConfigURL.path
-        let expectedNote = "expected >= \(expected) (bar height \(CLIConstants.compact(height)) + 8)"
+        let expectedNote = "needs >= \(expected) (bar height) or windows cover the bar; suggested \(expected + 4)"
 
         let source: String
         do {

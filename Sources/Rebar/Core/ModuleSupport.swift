@@ -18,13 +18,17 @@ struct ResolvedModuleStyle: Sendable, Equatable {
 
 /// Shared helpers for module renderers.
 enum ModuleSupport {
-    static func style(common: CommonModuleConfig, ctx: ModuleContext) -> ResolvedModuleStyle {
+    /// `muted` modules (secondary info) default to `text_muted` instead of `text`.
+    /// `weight` is the module's own default (e.g. bold front app), below `font_weight`.
+    static func style(
+        common: CommonModuleConfig, ctx: ModuleContext, muted: Bool = false, weight: FontWeight? = nil
+    ) -> ResolvedModuleStyle {
         let bar = ctx.resolved.bar
-        let textColor = common.color ?? ctx.tokens.text
+        let textColor = common.color ?? (muted ? ctx.tokens.textMuted : ctx.tokens.text)
         return ResolvedModuleStyle(
             fontName: common.font ?? bar.font,
             fontSize: common.fontSize ?? bar.fontSize,
-            weight: bar.fontWeight,
+            weight: common.fontWeight ?? weight ?? bar.fontWeight,
             textColor: textColor,
             iconColor: common.iconColor ?? textColor,
             background: common.background,

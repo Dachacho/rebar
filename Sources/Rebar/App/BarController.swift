@@ -35,8 +35,7 @@ final class BarController {
     private var distributedTokens: [any NSObjectProtocol] = []
 
     private static let rssiInterval: TimeInterval = 30
-    /// Full socket snapshot as a safety net; every second we only stat workspace-state.json
-    /// (directory events, app hints and mtime changes trigger a real snapshot).
+    /// Socket safety net; directory events, app hints and mtime changes refresh sooner.
     private static let workspaceSafetyPollInterval: TimeInterval = 30
     private static let themeNotificationName = Notification.Name("AppleInterfaceThemeChangedNotification")
 
@@ -53,7 +52,8 @@ final class BarController {
     func start() {
         guard !isStarted else { return }
         isStarted = true
-        PidFile.write()
+        let snapshot = Snapshot.request
+        if snapshot == nil { PidFile.write() } else { renderer.setHidden(true) }
         registerObservers()
         store.onChange = { [weak self] in
             self?.renderAll()
@@ -68,6 +68,7 @@ final class BarController {
         ticker.addHandler { [weak self] in self?.tick() ?? 3600 }
         ticker.start()
         store.startWatching()
+        if let snapshot { Snapshot.schedule(snapshot, renderer: renderer) { [weak self] in self?.renderAll() } }
         Log.app.info("rebar started pid \(getpid(), privacy: .public), \(self.displays.count, privacy: .public) display(s)")
     }
 
@@ -172,14 +173,11 @@ final class BarController {
     // MARK: - Rendering
 
     private func resolvedAppearance() -> ColorAppearance {
+        if let forced = Snapshot.request?.appearance { return forced }
         switch store.config.appearance {
-        case .dark:
-            return .dark
-        case .light:
-            return .light
-        case .auto:
-            let match = NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
-            return match == .darkAqua ? .dark : .light
+        case .dark: return .dark
+        case .light: return .light
+        case .auto: return NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
         }
     }
 
@@ -287,6 +285,7 @@ final class BarController {
             let sample = systemSource.sample()
             state.cpuPercent = sample.cpuPercent
             state.ramPercent = sample.ramPercent
+            if sample.cpuPercent == nil { lastCpuRamSample = now.addingTimeInterval(1 - interval) }
             renderAll()
         }
         return max(0.05, lastCpuRamSample.addingTimeInterval(interval).timeIntervalSince(now))
