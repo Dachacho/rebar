@@ -1,0 +1,56 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+.Spotlight-V100
+.Trashes
+
+# SwiftPM
+.build/
+.swiftpm/
+Packages/
+Package.resolved.bak
+*.o
+*.d
+*.swiftmodule
+*.swiftdoc
+
+# Xcode
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+# Build outputs
+/dist/
+/out/
+*.app/
+*.dmg
+*.zip
+
+# Profiling / bench artifacts
+*.trace/
+*.memgraph
+bench-*.txt
+
+# Logs & local state
+*.log
+.env
+.env.*
+
+# Editors / agents
+.vscode/
+.idea/
+*.swp
+*~
+.opencode/
+.claude/settings.local.json
