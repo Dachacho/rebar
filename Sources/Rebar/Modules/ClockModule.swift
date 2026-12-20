@@ -1,0 +1,39 @@
+import Foundation
+
+/// Clock module: strftime-formatted local time with a calendar icon.
+@MainActor
+enum ClockModule: BarModuleRenderer {
+    static func render(_ context: ModuleContext) -> [RenderElement] {
+        let cfg = context.config.modules.clock
+        if ModuleSupport.hidden(cfg.common) { return [] }
+
+        let style = ModuleSupport.style(common: cfg.common, ctx: context)
+        let label = format(cfg.format, date: context.now)
+
+        var elements: [RenderElement] = []
+        if let icon = ModuleSupport.icon(common: cfg.common, defaultSymbol: "calendar", style: style) {
+            elements.append(icon)
+        }
+        elements.append(ModuleSupport.text(label, style: style))
+        return ModuleSupport.wrap(elements, style: style, ctx: context)
+    }
+
+    /// Formats `date` in the local timezone with C `strftime`, growing the buffer once
+    /// (256 → 1024) if the result does not fit. Falls back to the raw format on failure.
+    private static func format(_ template: String, date: Date) -> String {
+        var seconds = time_t(date.timeIntervalSince1970)
+        var local = tm()
+        guard localtime_r(&seconds, &local) != nil else { return template }
+
+        for capacity in [256, 1024] {
+            var buffer = [CChar](repeating: 0, count: capacity)
+            let count = template.withCString { formatPointer in
+                strftime(&buffer, capacity, formatPointer, &local)
+            }
+            guard count > 0 else { continue }
+            let bytes = buffer.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+        return template
+    }
+}

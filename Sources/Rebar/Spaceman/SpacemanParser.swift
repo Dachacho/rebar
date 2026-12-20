@@ -1,0 +1,185 @@
+import CoreFoundation
+import Foundation
+
+/// Turns spaceman's JSON documents into a `WorkspaceSnapshot`.
+///
+/// Shapes come from anomalyco/spaceman:
+/// - `debug` reply (`src/control.rs`, `docs/controls.md`): `displays[].{id, workspace}`,
+///   `tiles[].{workspace, window.app.{pid, launched_at}}`,
+///   `floating[].{workspace, window.app.{pid, launched_at}}`.
+/// - `status` reply: `{"mode": "automatic" | ..., "active_workspaces": [...], ...}`.
+///   Paused means `mode != "automatic"`.
+/// - `workspace-state.json`: `slots[i]` is workspace `String(i + 1)`; each slot item's
+///   `binding.app.{pid, launched_at}` marks a bound window. `floating` items are
+///   `[appObject, workspaceNumber]` where `appObject` is either `{"app": {...}, "window_id": ...}`
+///   or the app object itself.
+enum SpacemanParser {
+    /// Builds a snapshot. A missing or invalid `debug` reply is `.unavailable`; occupied
+    /// workspaces come from `workspace-state.json` when usable, else from `debug` tiles/floats.
+    static func snapshot(stateJSON: Data?, debugJSON: Data?, statusJSON: Data?) -> WorkspaceSnapshot {
+        guard let debug = object(from: debugJSON) else { return .unavailable }
+        let displays = parseDisplays(debug)
+        let paused = parsePaused(statusJSON)
+        let occupied: [WorkspaceEntry]
+        if let state = object(from: stateJSON), state["slots"] is [Any] {
+            occupied = parseStateOccupied(state)
+        } else {
+            occupied = parseDebugOccupied(debug)
+        }
+        return WorkspaceSnapshot(
+            available: true,
+            paused: paused,
+            occupied: occupied,
+            displays: displays
+        )
+    }
+
+    // MARK: - Displays and paused
+
+    private static func parseDisplays(_ debug: [String: Any]) -> [DisplayWorkspaceStatus] {
+        array(debug["displays"]).compactMap { display in
+            guard let id = display["id"] as? String, !id.isEmpty else { return nil }
+            return DisplayWorkspaceStatus(
+                displayUUID: id,
+                activeWorkspace: workspaceID(display["workspace"])
+            )
+        }
+    }
+
+    private static func parsePaused(_ statusJSON: Data?) -> Bool {
+        guard let status = object(from: statusJSON), let mode = status["mode"] as? String else {
+            return false
+        }
+        return mode != "automatic"
+    }
+
+    // MARK: - Workspace-state.json
+
+    private static func parseStateOccupied(_ state: [String: Any]) -> [WorkspaceEntry] {
+        var table: [String: [WorkspaceApp]] = [:]
+        let slots = state["slots"] as? [Any] ?? []
+        for (index, slot) in slots.enumerated() {
+            let id = String(index + 1)
+            for item in array(slot) {
+                guard let binding = item["binding"] as? [String: Any],
+                      let appDict = binding["app"] as? [String: Any],
+                      let app = parseApp(appDict) else { continue }
+                append(app, to: id, in: &table)
+            }
+        }
+        if let floating = state["floating"] as? [Any] {
+            for entry in floating {
+                guard let pair = entry as? [Any], pair.count >= 2,
+                      let appObject = pair[0] as? [String: Any],
+                      let app = parseWrappedApp(appObject),
+                      let id = workspaceID(pair[1]) else { continue }
+                append(app, to: id, in: &table)
+            }
+        }
+        return sortedEntries(table)
+    }
+
+    // MARK: - Debug fallback
+
+    private static func parseDebugOccupied(_ debug: [String: Any]) -> [WorkspaceEntry] {
+        var table: [String: [WorkspaceApp]] = [:]
+        for tile in array(debug["tiles"]) {
+            guard let id = workspaceID(tile["workspace"]),
+                  let window = tile["window"] as? [String: Any],
+                  let app = parseWrappedApp(window) else { continue }
+            append(app, to: id, in: &table)
+        }
+        for floating in array(debug["floating"]) {
+            guard let id = workspaceID(floating["workspace"]),
+                  let window = floating["window"] as? [String: Any],
+                  let app = parseWrappedApp(window) else { continue }
+            append(app, to: id, in: &table)
+        }
+        return sortedEntries(table)
+    }
+
+    // MARK: - Entries
+
+    /// Appends one app per pid; multiple windows of the same app collapse to one icon.
+    private static func append(_ app: WorkspaceApp, to id: String, in table: inout [String: [WorkspaceApp]]) {
+        var apps = table[id] ?? []
+        if !apps.contains(where: { $0.pid == app.pid }) {
+            apps.append(app)
+        }
+        table[id] = apps
+    }
+
+    private static func sortedEntries(_ table: [String: [WorkspaceApp]]) -> [WorkspaceEntry] {
+        table.keys.sorted(by: workspacePrecedes).compactMap { id in
+            guard let apps = table[id], !apps.isEmpty else { return nil }
+            return WorkspaceEntry(id: id, apps: apps)
+        }
+    }
+
+    /// Natural order: numeric ids by value (`1`…`10`), then named ids (`A`…`Z`).
+    private static func workspacePrecedes(_ lhs: String, _ rhs: String) -> Bool {
+        switch (Int(lhs), Int(rhs)) {
+        case let (left?, right?): return left < right
+        case (_?, nil): return true
+        case (nil, _?): return false
+        case (nil, nil): return lhs < rhs
+        }
+    }
+
+    // MARK: - JSON helpers
+
+    private static func object(from data: Data?) -> [String: Any]? {
+        guard let data, !data.isEmpty,
+              let raw = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        return raw as? [String: Any]
+    }
+
+    private static func array(_ value: Any?) -> [[String: Any]] {
+        guard let items = value as? [Any] else { return [] }
+        return items.compactMap { $0 as? [String: Any] }
+    }
+
+    private static func parseApp(_ dict: [String: Any]) -> WorkspaceApp? {
+        guard let processID = pid(dict["pid"]) else { return nil }
+        return WorkspaceApp(pid: processID, launchedAt: int64(dict["launched_at"]))
+    }
+
+    /// Accepts either an app object directly or one nested under `app`.
+    private static func parseWrappedApp(_ dict: [String: Any]) -> WorkspaceApp? {
+        if let nested = dict["app"] as? [String: Any], let app = parseApp(nested) {
+            return app
+        }
+        return parseApp(dict)
+    }
+
+    private static func int64(_ value: Any?) -> Int64? {
+        guard let number = value as? NSNumber,
+              CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        if CFNumberIsFloatType(number) {
+            let double = number.doubleValue
+            let limit = 9_007_199_254_740_992.0
+            guard double.isFinite, double == double.rounded(),
+                  double >= -limit, double <= limit else { return nil }
+            return Int64(double)
+        }
+        return number.int64Value
+    }
+
+    private static func int(_ value: Any?) -> Int? {
+        guard let raw = int64(value) else { return nil }
+        return Int(exactly: raw)
+    }
+
+    private static func pid(_ value: Any?) -> Int32? {
+        guard let raw = int64(value) else { return nil }
+        return Int32(exactly: raw)
+    }
+
+    private static func workspaceID(_ value: Any?) -> String? {
+        if let text = value as? String {
+            return text.isEmpty ? nil : text
+        }
+        guard let number = int(value) else { return nil }
+        return String(number)
+    }
+}

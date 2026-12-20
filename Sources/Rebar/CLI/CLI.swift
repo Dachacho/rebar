@@ -1,0 +1,71 @@
+import Foundation
+
+/// Stdout/stderr helpers. Product code never uses `print`; the CLI writes straight to the handles.
+enum CLIOutput {
+    /// Writes `text` to stdout, terminating it with exactly one newline.
+    static func out(_ text: String) {
+        write(text.hasSuffix("\n") ? text : text + "\n", to: FileHandle.standardOutput)
+    }
+
+    static func err(_ text: String) {
+        write(text + "\n", to: FileHandle.standardError)
+    }
+
+    private static func write(_ text: String, to handle: FileHandle) {
+        guard let data = text.data(using: .utf8) else { return }
+        try? handle.write(contentsOf: data)
+    }
+}
+
+/// Shared CLI constants (version, budgets, number formatting).
+enum CLIConstants {
+    static let version = "0.1.0"
+    static let versionLine = "rebar \(version)"
+    /// Hard limit from SPEC §10 / AGENTS.md.
+    static let memoryBudgetMB = 20.0
+    static let cpuBudgetPercent = 0.1
+    static let bytesPerMB = 1_000_000.0
+    static let benchDefaultSeconds = 60
+
+    static func fixed(_ value: Double, decimals: Int = 2) -> String {
+        String(format: "%.\(decimals)f", value)
+    }
+
+    /// Integer-looking values print without a fractional part (`44`, not `44.00`).
+    static func compact(_ value: Double) -> String {
+        if value.isFinite, value == value.rounded(), abs(value) < 1e15 {
+            return String(Int(value))
+        }
+        return fixed(value)
+    }
+}
+
+/// Usage text and uniform usage-error exit helper.
+enum CLIUsage {
+    static let helpText = """
+    rebar \(CLIConstants.version) - tiny native macOS status bar for spaceman
+
+    USAGE
+      rebar                              run the bar (what the login item starts)
+      rebar config path                  print the config file path
+      rebar config show                  print the effective config as TOML
+      rebar config check [path]          validate a config file (default: the active config)
+      rebar reload                       ask the running bar to reload its config
+      rebar doctor                       check config, spaceman, gaps.top, menu bar auto-hide, memory
+      rebar service install|uninstall|status
+                                         manage the login item (LaunchAgent com.rebar.bar)
+      rebar bench [seconds]              sample memory and CPU of the running bar (default 60)
+      rebar --help, -h                   show this help
+      rebar --version, -V                print the version
+
+    BUDGETS
+      memory <= 20 MB phys_footprint, idle CPU <= 0.1%
+    """
+
+    /// Prints a usage error to stderr and returns exit code 2.
+    static func error(_ message: String) -> Int32 {
+        CLIOutput.err("rebar: \(message)")
+        CLIOutput.err("Run 'rebar --help' for usage.")
+        return 2
+    }
+}

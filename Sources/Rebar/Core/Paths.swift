@@ -1,0 +1,56 @@
+import Foundation
+import os
+
+/// Well-known paths and notification names.
+enum RebarPaths {
+    static var homeDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+    }
+
+    /// `~/Library/Application Support/Spaceman` (read-only for rebar).
+    static var spacemanSupportDirectory: URL {
+        homeDirectory.appending(path: "Library/Application Support/Spaceman")
+    }
+
+    /// `~/.config/rebar/config.toml`, overridden by `$REBAR_CONFIG`.
+    static var configURL: URL {
+        if let override = ProcessInfo.processInfo.environment["REBAR_CONFIG"], !override.isEmpty {
+            return URL(fileURLWithPath: (override as NSString).expandingTildeInPath)
+        }
+        return homeDirectory.appending(path: ".config/rebar/config.toml")
+    }
+
+    /// Human-readable config path (`~/.config/rebar/config.toml` or the override).
+    static var configDisplayPath: String {
+        if let override = ProcessInfo.processInfo.environment["REBAR_CONFIG"], !override.isEmpty {
+            return (override as NSString).abbreviatingWithTildeInPath
+        }
+        return "~/.config/rebar/config.toml"
+    }
+
+    static var spacemanConfigURL: URL {
+        spacemanSupportDirectory.appending(path: "config.toml")
+    }
+
+    /// Pid file written by the running bar; read by `rebar bench` / `doctor`.
+    static var pidFileURL: URL {
+        homeDirectory.appending(path: "Library/Caches/rebar/bar.pid")
+    }
+
+    /// Distributed notification posted by `rebar reload`.
+    static let reloadNotificationName = "com.rebar.reload"
+
+    /// Directory for user LaunchAgent plist installed by `rebar service install`.
+    static var launchAgentURL: URL {
+        homeDirectory.appending(path: "Library/LaunchAgents/com.rebar.bar.plist")
+    }
+}
+
+enum Log {
+    static let app = Logger(subsystem: "com.rebar", category: "app")
+    static let config = Logger(subsystem: "com.rebar", category: "config")
+    static let spaceman = Logger(subsystem: "com.rebar", category: "spaceman")
+    static let render = Logger(subsystem: "com.rebar", category: "render")
+    static let sources = Logger(subsystem: "com.rebar", category: "sources")
+    static let cli = Logger(subsystem: "com.rebar", category: "cli")
+}

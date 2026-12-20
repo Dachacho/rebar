@@ -3,7 +3,7 @@
 A tiny native macOS status bar built to sit on top of [spaceman](https://github.com/anomalyco/spaceman).
 One process, one TOML file, ≤ 20 MB with everything on.
 
-Status: **agreed design, pre-scaffold.** Anything marked _verify_ is checked in milestone 0 before code depends on it.
+Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ items were checked against spaceman 0.3.11 and the rune theme; settled details are recorded in §3 and the sections they affect.
 
 ---
 
@@ -46,6 +46,12 @@ Status: **agreed design, pre-scaffold.** Anything marked _verify_ is checked in 
 | 16 | WM adapters | `WorkspaceProvider` protocol. Spaceman is the only implementation in v1. |
 | 17 | Config location | `~/.config/rebar/config.toml`. `REBAR_CONFIG` overrides the path. |
 | 18 | Name | **rebar.** Note: `rebar`/`rebar3` is also the Erlang build tool. Fine for personal use. Revisit the CLI name before public release. |
+| 19 | Font fallback | `SF Mono` (and any unresolvable font name) falls back to the system monospaced font; `SF Mono` is not installed by name on this machine. `JetBrainsMono Nerd Font` resolves for carbonfox. |
+| 20 | Service | `rebar service install` writes a LaunchAgent (`~/Library/LaunchAgents/com.rebar.bar.plist`) instead of SMAppService, since the binary is a bare SwiftPM executable, not an app bundle. |
+| 21 | Reading spaceman state | Active workspace per display comes from `ctl debug`. Occupied workspaces and their apps come from `workspace-state.json` (`slots` + `floating`), because `ctl debug` `tiles` only lists windows on the active workspace. The support directory is watched for vnode events, but a refresh only happens when `workspace-state.json`'s mtime changes (spaceman writes `agent.log`/`journal.jsonl` constantly). |
+| 22 | Shared ticker | One adaptive `DispatchSourceTimer`: handlers do due work and return seconds until their next duty; the timer arms for the nearest deadline (default 10 s CPU/RAM sample, 30 s RSSI, 30 s workspace safety poll, minute-aligned clock). This replaced a fixed 1 s tick to stay inside the idle-CPU budget. |
+| 23 | Theme presets | Built-in preset style overrides (carbonfox: font, bold, radius 5, `solid`) fold into `[bar]`/`[pill]` only where the user's value still equals the built-in default. |
+| 24 | Mouse | `click`/`scroll` keys are parsed and validated, but mouse handling is deferred past the MVP: panels ignore mouse events. |
 
 ## 4. Architecture
 
@@ -61,7 +67,7 @@ Status: **agreed design, pre-scaffold.** Anything marked _verify_ is checked in 
 ```
 
 Rules that keep memory low:
-- **Event-driven first.** Timers are only used where macOS offers no notification (CPU, RAM, spaceman fallback). All timers share **one** `DispatchSourceTimer` ticker with generous leeway so the CPU can sleep between ticks. The ticker stops while displays sleep and when no module needs it.
+- **Event-driven first.** Timers are only used where macOS offers no notification (CPU, RAM, spaceman fallback). All timers share **one** adaptive `DispatchSourceTimer` ticker with generous leeway, armed for the nearest due duty so the CPU can sleep between ticks. The ticker stops while displays sleep and when no module needs it.
 - **Redraw only what changed.** Each module renders into its own `CALayer`. A state change marks only that module dirty. Text lines and app icons are cached, keyed by (string, font, color).
 - **No new processes, ever.** No `osascript`, `pmset`, `iostat` or `spaceman ctl` per update. Everything uses in-process APIs.
 - **Small images.** App icons are rendered once at the needed pixel size (e.g. 32 px for 16 pt @2x). Only that bitmap is kept; the full `NSImage` is dropped. The cache is LRU with a cap of 32 icons.
@@ -75,8 +81,8 @@ Rules that keep memory low:
 | front_app | `NSWorkspace.didActivateApplicationNotification` | event |
 | now_playing | `DistributedNotificationCenter`: `com.spotify.client.PlaybackStateChanged`, `com.apple.Music.playerInfo` (payload already has artist/title/state) | event |
 | clock | ticker aligned to the next minute (or second if the format has seconds) | timer |
-| cpu | `host_processor_info` deltas | timer (default 5 s) |
-| ram | `host_statistics64` (memory pressure / used %) | timer (default 5 s) |
+| cpu | `host_processor_info` deltas | timer (default 10 s) |
+| ram | `host_statistics64` (memory pressure / used %) | timer (default 10 s) |
 | battery | `IOPSNotificationCreateRunLoopSource` | event |
 | wifi | `NWPathMonitor` (up/down) + `CWWiFiClient` RSSI _verify: RSSI is readable without Location_ | event + RSSI check every 30 s while connected |
 | all | `NSWorkspace.didWakeNotification`, `NSApplication.didChangeScreenParametersNotification`, appearance change | event → full refresh |
@@ -99,11 +105,11 @@ protocol WorkspaceProvider {
 ```
 
 `SpacemanProvider`:
-- **Reading state:** sends the same request `spaceman ctl debug` sends, over `~/Library/Application Support/Spaceman/control.sock`. That reply already includes the active workspace for each display, plus every tile and float with its workspace and pid. _Verify:_ the wire format. The protocol is undocumented, so milestone 0 reads the MIT source to learn it. **Fallback** if the protocol proves unstable: run `spaceman ctl debug` only when a change is signaled, never on a timer, and debounce it to 100 ms.
+- **Reading state:** sends `debug` and `status` over `~/Library/Application Support/Spaceman/control.sock` (wire format from spaceman `src/control.rs`: one newline-terminated request per connection, `ok\n<payload>` or `error\n<message>` reply, then close). `debug` gives the active workspace per display; `workspace-state.json` (`slots`/`floating`) gives occupied workspaces and their apps, since `debug` `tiles` only lists the active workspace. **Fallback** if the protocol proves unstable: run `spaceman ctl debug` only when a change is signaled, never on a timer, and debounce it to 100 ms.
 - **Change signals,** cheapest first:
-  1. FSEvents/`DispatchSource` on `workspace-state.json` in spaceman's support dir. _Verify:_ that it's written on every workspace switch.
+  1. A vnode `DispatchSource` on spaceman's support dir, filtered by `workspace-state.json`'s mtime (the file is replaced atomically by rename, and sibling logs change on unrelated activity).
   2. App activation/launch/terminate from NSWorkspace.
-  3. A 1 s safety poll over the socket (no new process). It stops while displays sleep.
+  3. A 30 s safety poll over the socket plus an mtime check on each ticker fire (no new process). It stops while displays sleep.
 - **Actions:** `switch` / `next` / `prev` use the socket requests behind `spaceman ctl switch …`.
 - **States:** _not running_ → the module shows one faint dot and the rest of the bar works normally. _Paused_ (`mode` ≠ automatic) → pills render dimmed. _busy_ → ignored.
 - Workspace IDs: `1`–`10` and `A`–`Z`, as strings.
@@ -174,11 +180,11 @@ icon   = "calendar"
 
 [modules.cpu]
 format   = "CPU {value}%"
-interval = 5
+interval = 10
 
 [modules.ram]
 format   = "RAM {value}%"
-interval = 5
+interval = 10
 
 [modules.battery]
 format        = "{percent}%"
@@ -209,6 +215,9 @@ accent   = "#3b5cf6"
 ```
 
 ## 7. Built-in themes
+
+### Fonts and presets
+`SF Mono` (or any unresolved name) means the system monospaced font. A preset's style overrides apply only where `[bar]`/`[pill]` still equal their built-in defaults.
 
 ### `opencode` (default)
 Tokens copied verbatim from `anomalyco/rune` → `themes/opencode/assets/theme.json` (v2 keys).
@@ -244,7 +253,7 @@ rebar config path|show|check [path]
 rebar reload              force config reload
 rebar doctor              checks: spaceman running? socket reachable? gaps.top ≥ bar height?
                           menu bar auto-hide on? config valid? current memory footprint
-rebar service install|uninstall|status    login item via SMAppService / LaunchAgent
+rebar service install|uninstall|status    login item via LaunchAgent (~/Library/LaunchAgents/com.rebar.bar.plist)
 rebar bench [seconds]     sample phys_footprint + CPU% of the running bar, print min/avg/max
 ```
 
@@ -284,6 +293,8 @@ A build that goes over a budget is a bug, not a trade-off.
 | Nothing playing / no battery (desktop Mac) | module hides itself |
 
 ## 12. Milestones
+
+Status: milestones 0–4 are implemented (MVP); mouse features, two-display verification and the §5 items remain open.
 
 0. **Verify** (no product code yet): learn the socket wire format from spaceman's source; confirm `workspace-state.json` changes on switch; confirm CWWiFiClient RSSI without Location; measure an empty AppKit panel's footprint to know the starting baseline.
 1. **Skeleton:** SwiftPM project, one panel per display, config loading/validation/live reload, `opencode` theme, clock module. Budget check.

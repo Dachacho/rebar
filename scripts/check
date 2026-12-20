@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# scripts/check: release build, tests, SPEC §6.1 config check, bench within budget.
+# Usage: scripts/check            (bench duration defaults to 60 s)
+#        REBAR_BENCH_SECONDS=10 scripts/check
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+BIN="$ROOT/.build/release/rebar"
+PIDFILE="$HOME/Library/Caches/rebar/bar.pid"
+BENCH_SECONDS="${REBAR_BENCH_SECONDS:-60}"
+EXAMPLE_TOML=""
+BAR_LOG=""
+STARTED_BAR=0
+BAR_PID=""
+
+step() { printf '\n==> %s\n' "$1"; }
+info() { printf '    %s\n' "$1"; }
+fail() { printf 'error: %s\n' "$1" >&2; exit 1; }
+
+# Reads the pid from the pidfile; succeeds only if it is a positive integer.
+read_pid() {
+  [[ -f "$PIDFILE" ]] || return 1
+  local raw
+  raw="$(tr -d '[:space:]' < "$PIDFILE" 2>/dev/null || true)"
+  [[ "$raw" =~ ^[0-9]+$ ]] || return 1
+  [[ "$raw" -gt 0 ]] || return 1
+  printf '%s' "$raw"
+}
+
+stop_started_bar() {
+  if [[ "$STARTED_BAR" -eq 1 && -n "$BAR_PID" ]]; then
+    local stopped_pid="$BAR_PID"
+    if kill -0 "$stopped_pid" 2>/dev/null; then
+      kill "$stopped_pid" 2>/dev/null || true
+      local i
+      for i in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$stopped_pid" 2>/dev/null || break
+        sleep 0.1
+      done
+      if kill -0 "$stopped_pid" 2>/dev/null; then
+        kill -9 "$stopped_pid" 2>/dev/null || true
+      fi
+    fi
+    wait "$stopped_pid" 2>/dev/null || true
+    # Remove the pidfile only if it is still ours (the bar may not clean it up on SIGTERM).
+    if [[ "$(read_pid || true)" == "$stopped_pid" ]]; then
+      rm -f "$PIDFILE"
+    fi
+    info "stopped the bar we started (pid $stopped_pid)"
+    STARTED_BAR=0
+    BAR_PID=""
+  fi
+}
+
+cleanup() {
+  stop_started_bar
+  if [[ -n "$EXAMPLE_TOML" ]]; then rm -f "$EXAMPLE_TOML"; fi
+  if [[ -n "$BAR_LOG" ]]; then rm -f "$BAR_LOG"; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+# ---------------------------------------------------------------- build
+step "Build (release)"
+swift build -c release
+[[ -x "$BIN" ]] || fail "missing binary at $BIN"
+info "built $BIN"
+
+# ---------------------------------------------------------------- tests
+step "Tests"
+swift test
+
+# ---------------------------------------------------------------- config check
+step "Config check (SPEC §6.1 example)"
+EXAMPLE_TOML="$(mktemp -t rebar-spec-example.XXXXXX)"
+python3 - "$ROOT/SPEC.md" "$EXAMPLE_TOML" <<'PY'
+import re
+import sys
+
+spec_path, out_path = sys.argv[1], sys.argv[2]
+with open(spec_path, encoding="utf-8") as handle:
+    text = handle.read()
+
+section = re.search(r"^### 6\.1[^\n]*\n(.*?)(?=^#{2,3} )", text, re.S | re.M)
+if not section:
+    sys.exit("could not find SPEC section 6.1")
+
+block = re.search(r"```toml\n(.*?)```", section.group(1), re.S)
+if not block:
+    sys.exit("could not find a ```toml block in SPEC section 6.1")
+
+with open(out_path, "w", encoding="utf-8") as handle:
+    handle.write(block.group(1))
+PY
+"$BIN" config check "$EXAMPLE_TOML"
+info "SPEC §6.1 example is valid"
+
+# ---------------------------------------------------------------- bench
+step "Bench (${BENCH_SECONDS}s, budget 20 MB / 0.1% CPU)"
+existing_pid="$(read_pid || true)"
+if [[ -n "$existing_pid" ]] && kill -0 "$existing_pid" 2>/dev/null; then
+  info "bar already running (pid $existing_pid); benching it"
+else
+  if [[ -n "$existing_pid" ]]; then
+    info "stale pidfile (pid $existing_pid not alive); removing it"
+  fi
+  # Only remove our own stale pidfile; never touch anything else in the cache dir.
+  rm -f "$PIDFILE"
+  BAR_LOG="$(mktemp -t rebar-bar-log.XXXXXX)"
+  info "starting bar in background"
+  "$BIN" >"$BAR_LOG" 2>&1 &
+  BAR_PID=$!
+  STARTED_BAR=1
+
+  started=0
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+    if ! kill -0 "$BAR_PID" 2>/dev/null; then
+      printf 'bar exited before becoming ready; log:\n' >&2
+      cat "$BAR_LOG" >&2 || true
+      fail "bar did not start"
+    fi
+    new_pid="$(read_pid || true)"
+    if [[ -n "$new_pid" ]] && kill -0 "$new_pid" 2>/dev/null; then
+      started=1
+      break
+    fi
+    sleep 0.1
+  done
+  if [[ "$started" -ne 1 ]]; then
+    printf 'bar log:\n' >&2
+    cat "$BAR_LOG" >&2 || true
+    fail "bar did not write a live pidfile at $PIDFILE within 3 s"
+  fi
+  info "bar started (pid $(read_pid || true))"
+  # Bench measures idle CPU: let the one-time launch burst (dyld, first frame, initial
+  # spaceman/source queries) finish so it is not averaged into the steady-state number.
+  info "settling 2 s before sampling"
+  sleep 2
+fi
+
+"$BIN" bench "$BENCH_SECONDS"
+info "bench within budget"
+
+step "All checks passed"
