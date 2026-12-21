@@ -42,6 +42,7 @@ final class BarRenderer {
     private var resolved: ResolvedConfig?
     private var appearance: ColorAppearance = .dark
     private var isHidden = false
+    private var hiddenDisplays: Set<String> = []
     private let textRenderer = TextRenderer()
     private let iconCache = IconCache()
 
@@ -132,6 +133,23 @@ final class BarRenderer {
         applyVisibility()
     }
 
+    /// Per-display hiding for fullscreen windows (SPEC §4); other displays stay visible.
+    func setHiddenDisplays(_ hidden: Set<String>) {
+        guard hidden != hiddenDisplays else { return }
+        hiddenDisplays = hidden
+        applyVisibility()
+    }
+
+    /// Each display's bounds in the window server's global top-left coordinate space.
+    var displayFootprints: [DisplayFootprint] {
+        entries.values.compactMap { entry in
+            guard let displayID = Self.displayID(for: entry.screen) else { return nil }
+            let bounds = CGDisplayBounds(displayID)
+            guard bounds.width > 0, bounds.height > 0 else { return nil }
+            return DisplayFootprint(id: entry.uuid, bounds: bounds)
+        }
+    }
+
     // MARK: - Rendering
 
     private var currentBarHeight: Double {
@@ -141,7 +159,9 @@ final class BarRenderer {
     private func applyVisibility() {
         let onlyMain = resolved?.bar.displays == .main
         for entry in entries.values {
-            let shouldShow = !isHidden && (!onlyMain || entry.info.isMain)
+            let shouldShow = !isHidden
+                && !hiddenDisplays.contains(entry.uuid)
+                && (!onlyMain || entry.info.isMain)
             if shouldShow {
                 if !entry.isOrderedFront {
                     entry.panel.orderFrontRegardless()
@@ -364,32 +384,4 @@ final class BarRenderer {
     }
 
     private static func displayTree(_ layer: CALayer) { layer.displayIfNeeded(); layer.sublayers?.forEach(displayTree) }
-
-    // MARK: - Screen helpers
-
-    private static func displayID(for screen: NSScreen) -> CGDirectDisplayID? {
-        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
-            return nil
-        }
-        return number.uint32Value
-    }
-
-    private static func displayUUID(for screen: NSScreen) -> String? {
-        guard let displayID = displayID(for: screen) else { return nil }
-        guard let uuid = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue() else {
-            return nil
-        }
-        guard let string = CFUUIDCreateString(nil, uuid) as String? else { return nil }
-        return string.uppercased()
-    }
-
-    private static func panelFrame(for screen: NSScreen, barHeight: Double) -> CGRect {
-        let frame = screen.frame
-        return CGRect(
-            x: frame.minX,
-            y: frame.maxY - barHeight,
-            width: frame.width,
-            height: barHeight
-        )
-    }
 }

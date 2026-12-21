@@ -7,6 +7,7 @@ final class BarController {
     private let store: ConfigStore
     private let provider: SpacemanProvider
     private let renderer: BarRenderer
+    private let fullscreenMonitor: FullscreenMonitor
     private let appSource = AppSource()
     private let mediaSource: MediaSource
     private let powerSource = PowerSource()
@@ -41,9 +42,11 @@ final class BarController {
 
     init() {
         let store = ConfigStore()
+        let renderer = BarRenderer()
         self.store = store
         self.provider = SpacemanProvider()
-        self.renderer = BarRenderer()
+        self.renderer = renderer
+        self.fullscreenMonitor = FullscreenMonitor(renderer: renderer)
         self.mediaSource = MediaSource(sources: store.config.modules.nowPlaying.sources)
     }
 
@@ -61,6 +64,7 @@ final class BarController {
         }
         displays = renderer.syncDisplays()
         renderAll()
+        fullscreenMonitor.start()
         startSources()
         startProviderStream()
         triggerWorkspaceRefresh()
@@ -84,6 +88,7 @@ final class BarController {
         workspaceRefreshTask = nil
         workspaceRefreshInFlight = false
         workspaceRefreshPending = false
+        fullscreenMonitor.stop()
         appSource.stop()
         mediaSource.stop()
         powerSource.stop()
@@ -236,6 +241,7 @@ final class BarController {
     /// snapshot forces `renderer.apply` once so newly created panels get the config.
     private func resyncDisplays() {
         displays = renderer.syncDisplays()
+        fullscreenMonitor.refresh()
         lastAppliedResolved = nil
         lastAppliedAppearance = nil
         renderAll()
@@ -251,6 +257,7 @@ final class BarController {
         next = min(next, sampleCpuRamIfDue(now: now))
         next = min(next, refreshClockIfDue(now: now))
         next = min(next, refreshRSSIIfDue(now: now))
+        next = min(next, fullscreenMonitor.due(now: now))
         return next
     }
 

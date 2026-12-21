@@ -62,6 +62,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 32 | One weight (2026-12-21) | Live look: the semibold front app and medium text read as bold. Every module uses `bar.font_weight` (regular); hierarchy comes from tone (text / muted / faint), not weight. Set `font_weight` per module to emphasize. |
 | 33 | Even spacing (2026-12-21) | Measured from snapshots: module gap 16, inside a module 4 (icon–text, date–time). Workspaces: one 12 pt gap between digits and between the active capsule edge and its neighbours; only the active capsule is padded (6 pt). `cpu` and `ram` are back in the default right side. spaceman `gaps.top = 32`. |
 | 34 | Wi-Fi in default layout (2026-12-21) | Wi-Fi is in the default right side between `ram` and `battery` (macOS order: signal/battery/clock at the far right). Out of the box the default layout is `left = ["workspaces", "now_playing"]`, `center = []`, `right = ["front_app", "cpu", "ram", "wifi", "battery", "clock"]`, so `wifi` renders without a config file. |
+| 35 | Fullscreen hides the bar (2026-12-21) | A display's bar orders out while an on-screen layer-0 window from another process covers that display's bounds (`CGWindowListCopyWindowInfo`, reading only owner PID, layer and bounds — no `kCGWindowName`, so no Screen Recording or Accessibility grant). Native fullscreen apps and fullscreen browser video both qualify; overlays (menu bar, Dock, wallpaper) sit on higher layers and are ignored. Per display: other displays keep their bar. Checked on app activation, active-space change, app termination and display resync/wake; a 5 s shared-ticker fallback catches transitions with no notification. |
 
 ## 4. Architecture
 
@@ -79,6 +80,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 Rules that keep memory low:
 - **Event-driven first.** Timers are only used where macOS offers no notification (CPU, RAM, spaceman fallback). All timers share **one** adaptive `DispatchSourceTimer` ticker with generous leeway, armed for the nearest due duty so the CPU can sleep between ticks. The ticker stops while displays sleep and when no module needs it.
 - **Redraw only what changed.** Each module renders into its own `CALayer`. A state change marks only that module dirty. Text lines and app icons are cached, keyed by (string, font, color).
+- **Fullscreen hides the bar.** A display whose bounds are covered by another process's on-screen layer-0 window (native fullscreen app, fullscreen browser video) orders its panel out; leaving fullscreen restores it. Detection reads only window bounds/layer/owner PID (`CGWindowListCopyWindowInfo`), never window titles, so it needs no Screen Recording or Accessibility grant; menu bar/Dock/wallpaper layers and rebar's own panels are ignored. Event-driven triggers are `NSWorkspace.didActivateApplicationNotification`, `NSWorkspace.activeSpaceDidChangeNotification`, app termination and display resync/wake; a 5 s shared-ticker check catches transitions with no notification. Per display: other displays keep their bar.
 - **No new processes, ever.** No `osascript`, `pmset`, `iostat` or `spaceman ctl` per update. Everything uses in-process APIs.
 - **Small images.** App icons are rendered once at the needed pixel size (e.g. 32 px for 16 pt @2x). Only that bitmap is kept; the full `NSImage` is dropped. The cache is LRU with a cap of 32 icons.
 - **Lean binary.** Use Foundation/AppKit only plus one tiny TOML parser (vendored, or a ~1k-line hand-written one). No other third-party dependencies.
@@ -95,11 +97,13 @@ Rules that keep memory low:
 | ram | `host_statistics64` (memory pressure / used %) | timer (default 10 s) |
 | battery | `IOPSNotificationCreateRunLoopSource` | event |
 | wifi | `NWPathMonitor` (up/down) + `CWWiFiClient` RSSI _verify: RSSI is readable without Location_ | event + RSSI check every 30 s while connected |
+| bar visibility | `CGWindowListCopyWindowInfo` on-screen layer-0 bounds (owner PID, layer, bounds only) | app activation, active-space change, app termination, display resync/wake + 5 s shared-ticker fallback |
 | all | `NSWorkspace.didWakeNotification`, `NSApplication.didChangeScreenParametersNotification`, appearance change | event → full refresh |
 
 ### 4.2 Windows
 
 - One `NSPanel` per display: borderless, non-activating, `canJoinAllSpaces` + `stationary`, never takes focus. Mouse events are ignored unless a mouse feature is enabled. Level is just above normal windows, below the auto-hidden native menu bar.
+- A display whose bounds are covered by a fullscreen window (§3 decision 35) orders its panel out and returns it when fullscreen ends; panels on other displays stay visible.
 - Notch-aware: on displays with a notch, the center section moves out of the notch area automatically (option `notch = "avoid" | "ignore"`).
 
 ## 5. Spaceman adapter
@@ -320,6 +324,7 @@ A build that goes over a budget is a bug, not a trade-off.
 | Socket protocol mismatch (spaceman update) | log once, switch to the `spaceman ctl debug` fallback, `doctor` reports it |
 | Invalid config edit | keep last valid config, show error badge, log line:col |
 | Display connected/removed | create/destroy that display's bar |
+| Display covered by a fullscreen window (native app or browser video) | that display's bar orders out; restored when fullscreen ends; other displays unaffected |
 | Nothing playing / no battery (desktop Mac) | module hides itself |
 
 ## 12. Milestones
