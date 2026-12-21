@@ -48,7 +48,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 18 | Name | **rebar.** Note: `rebar`/`rebar3` is also the Erlang build tool. Fine for personal use. Revisit the CLI name before public release. |
 | 19 | Font fallback | `SF Mono` (and any unresolvable font name) falls back to the system monospaced font; `SF Mono` is not installed by name on this machine. `JetBrainsMono Nerd Font` resolves for carbonfox. |
 | 20 | Service | `rebar service install` writes a LaunchAgent (`~/Library/LaunchAgents/com.rebar.bar.plist`) instead of SMAppService, since the binary is a bare SwiftPM executable, not an app bundle. |
-| 21 | Reading spaceman state | Active workspace per display comes from `ctl debug`. Occupied workspaces and their apps come from `workspace-state.json` (`slots` + `floating`), because `ctl debug` `tiles` only lists windows on the active workspace. The support directory is watched for vnode events, but a refresh only happens when `workspace-state.json`'s mtime changes (spaceman writes `agent.log`/`journal.jsonl` constantly). |
+| 21 | Reading spaceman state | Active workspace per display comes from `ctl debug` (and `workspace-state.json`'s `active` role map on the `< 1 ms` fast path for 1–2 displays, skipping the ~40 ms socket round-trip when `workspace-state.json` changes). Occupied workspaces and their apps come from `workspace-state.json` (`slots` + `floating`), because `ctl debug` `tiles` only lists windows on the active workspace. The support directory is watched for vnode events on a background queue, and only changed `workspace-state.json` bytes wake the main actor (spaceman writes `agent.log`/`journal.jsonl` constantly). |
 | 22 | Shared ticker | One adaptive `DispatchSourceTimer`: handlers do due work and return seconds until their next duty; the timer arms for the nearest deadline (default 10 s CPU/RAM sample, 30 s RSSI, 30 s workspace safety poll, minute-aligned clock). This replaced a fixed 1 s tick to stay inside the idle-CPU budget. |
 | 23 | Theme presets | Built-in preset style overrides (carbonfox: font, bold, radius 5, `solid`) fold into `[bar]`/`[pill]` only where the user's value still equals the built-in default. |
 | 24 | Mouse | `click`/`scroll` keys are parsed and validated, but mouse handling is deferred past the MVP: panels ignore mouse events. |
@@ -89,7 +89,7 @@ Rules that keep memory low:
 
 | Module | Source | Update trigger |
 |---|---|---|
-| workspaces | SpacemanProvider (§5) | socket/file signal + app activation; 1 s safety poll over the socket |
+| workspaces | SpacemanProvider (§5) | socket/file signal + app activation + active-space change; 30 s safety poll over the socket |
 | front_app | `NSWorkspace.didActivateApplicationNotification` | event |
 | now_playing | `DistributedNotificationCenter`: `com.spotify.client.PlaybackStateChanged`, `com.apple.Music.playerInfo` (payload already has artist/title/state) | event |
 | clock | ticker aligned to the next minute (or second if the format has seconds) | timer |

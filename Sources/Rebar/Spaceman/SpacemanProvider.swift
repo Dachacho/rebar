@@ -19,7 +19,7 @@ actor SpacemanProvider: WorkspaceProvider {
         let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         self.changes = stream
         self.supportDirectory = supportDirectory
-        self.ioQueue = DispatchQueue(label: "com.rebar.spaceman.io", qos: .userInitiated)
+        self.ioQueue = DispatchQueue(label: "com.rebar.spaceman.io", qos: .userInitiated, attributes: .concurrent)
         let watchQueue = DispatchQueue(label: "com.rebar.spaceman.watch", qos: .utility)
         let watcher = SpacemanDirectoryWatcher(directory: supportDirectory, queue: watchQueue) {
             continuation.yield(())
@@ -29,26 +29,24 @@ actor SpacemanProvider: WorkspaceProvider {
     }
 
     func snapshot() async -> WorkspaceSnapshot {
-        let directory = supportDirectory
+        let stateURL = supportDirectory.appending(path: "workspace-state.json")
         let queue = ioQueue
-        let stateURL = directory.appending(path: "workspace-state.json")
-        let payloads = await withCheckedContinuation { (continuation: CheckedContinuation<SpacemanPayloads, Never>) in
-            queue.async {
-                let debugJSON = SpacemanClient.send("debug", supportDirectory: directory).map { Data($0.utf8) }
-                let statusJSON = SpacemanClient.send("status", supportDirectory: directory).map { Data($0.utf8) }
-                let stateJSON = try? Data(contentsOf: stateURL)
-                continuation.resume(returning: SpacemanPayloads(
-                    stateJSON: stateJSON,
-                    debugJSON: debugJSON,
-                    statusJSON: statusJSON
-                ))
-            }
+        async let debugJSON = fetch("debug")
+        async let statusJSON = fetch("status")
+        let stateJSON: Data? = await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: try? Data(contentsOf: stateURL)) }
         }
-        return SpacemanParser.snapshot(
-            stateJSON: payloads.stateJSON,
-            debugJSON: payloads.debugJSON,
-            statusJSON: payloads.statusJSON
+        return await SpacemanParser.snapshot(
+            stateJSON: stateJSON,
+            debugJSON: debugJSON,
+            statusJSON: statusJSON
         )
+    }
+
+    nonisolated func fastSnapshot(previous: WorkspaceSnapshot, displays: [DisplayInfo]) -> WorkspaceSnapshot? {
+        let stateURL = supportDirectory.appending(path: "workspace-state.json")
+        guard let data = try? Data(contentsOf: stateURL) else { return nil }
+        return SpacemanParser.fastSnapshot(stateJSON: data, previous: previous, displays: displays)
     }
 
     func switchTo(_ ws: WorkspaceID) async {
@@ -59,6 +57,17 @@ actor SpacemanProvider: WorkspaceProvider {
         switch dir {
         case .next: await send("switch next")
         case .prev: await send("switch prev")
+        }
+    }
+
+    private func fetch(_ command: String) async -> Data? {
+        let directory = supportDirectory
+        let queue = ioQueue
+        return await withCheckedContinuation { continuation in
+            queue.async {
+                let payload = SpacemanClient.send(command, supportDirectory: directory).map { Data($0.utf8) }
+                continuation.resume(returning: payload)
+            }
         }
     }
 
@@ -76,13 +85,6 @@ actor SpacemanProvider: WorkspaceProvider {
     }
 }
 
-/// Boxes the three JSON documents returned from the blocking I/O queue.
-private struct SpacemanPayloads: Sendable {
-    let stateJSON: Data?
-    let debugJSON: Data?
-    let statusJSON: Data?
-}
-
 /// Watches the spaceman support directory (not the file inode) with a vnode source so atomic
 /// renames of `workspace-state.json` are seen. Re-opens after delete/rename. All fd and source
 /// state is confined to `queue`.
@@ -90,6 +92,7 @@ private final class SpacemanDirectoryWatcher: @unchecked Sendable {
     private let directoryPath: String
     private let queue: DispatchQueue
     private let onChange: @Sendable () -> Void
+    private var stateWatch: StateFileWatch
     private var source: DispatchSourceFileSystemObject?
     private var sourceToken: UInt64 = 0
     private var isStarted = false
@@ -98,6 +101,9 @@ private final class SpacemanDirectoryWatcher: @unchecked Sendable {
         self.directoryPath = directory.path(percentEncoded: false)
         self.queue = queue
         self.onChange = onChange
+        self.stateWatch = StateFileWatch(
+            path: directory.appending(path: "workspace-state.json").path(percentEncoded: false)
+        )
     }
 
     deinit {
@@ -109,6 +115,7 @@ private final class SpacemanDirectoryWatcher: @unchecked Sendable {
         queue.async { [self] in
             guard !isStarted else { return }
             isStarted = true
+            stateWatch.accept()
             openSource()
         }
     }
@@ -134,7 +141,10 @@ private final class SpacemanDirectoryWatcher: @unchecked Sendable {
             guard let self else { return }
             let events = newSource.data
             guard self.sourceToken == token else { return }
-            self.onChange()
+            // Filter log writes and identical state rewrites off the main thread.
+            if self.stateWatch.changed() {
+                self.onChange()
+            }
             if events.contains(.delete) || events.contains(.rename) {
                 self.closeSource()
                 self.openSource()

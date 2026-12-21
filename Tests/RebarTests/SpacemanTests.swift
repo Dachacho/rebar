@@ -232,7 +232,9 @@ private func spacemanTempDirectory() throws -> URL {
     await provider.switchTo("3")
     await provider.step(.next)
     await provider.step(.prev)
-    #expect(server.recordedRequests() == ["debug\n", "status\n", "switch 3\n", "switch next\n", "switch prev\n"])
+    let recorded = server.recordedRequests()
+    #expect(Set(recorded.prefix(2)) == ["debug\n", "status\n"])
+    #expect(Array(recorded.dropFirst(2)) == ["switch 3\n", "switch next\n", "switch prev\n"])
 }
 
 @Test func providerSnapshotIsUnavailableWithoutSpaceman() async throws {

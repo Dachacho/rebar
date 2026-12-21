@@ -34,6 +34,40 @@ enum SpacemanParser {
         )
     }
 
+    /// Fast-path update from `workspace-state.json` alone (< 1 ms, no socket round-trip).
+    /// Applies `slots`/`floating` and `active` (`[["Main", n], ["Secondary", m]]`) onto an
+    /// existing available snapshot when display roles map unambiguously (1–2 displays).
+    /// Returns `nil` when a full socket `debug` refresh is needed.
+    static func fastSnapshot(
+        stateJSON: Data?,
+        previous: WorkspaceSnapshot,
+        displays: [DisplayInfo]
+    ) -> WorkspaceSnapshot? {
+        guard previous.available, !displays.isEmpty, displays.count <= 2 else { return nil }
+        guard let state = object(from: stateJSON), state["slots"] is [Any] else { return nil }
+        let activeByRole = parseStateActive(state)
+        guard !activeByRole.isEmpty else { return nil }
+
+        var mappedDisplays: [DisplayWorkspaceStatus] = []
+        mappedDisplays.reserveCapacity(displays.count)
+        for display in displays {
+            let role = display.isMain ? "Main" : "Secondary"
+            if let active = activeByRole[role] {
+                mappedDisplays.append(DisplayWorkspaceStatus(displayUUID: display.uuid, activeWorkspace: active))
+            } else if let existing = previous.displays.first(where: { $0.displayUUID == display.uuid }) {
+                mappedDisplays.append(existing)
+            } else {
+                return nil
+            }
+        }
+        return WorkspaceSnapshot(
+            available: true,
+            paused: previous.paused,
+            occupied: parseStateOccupied(state),
+            displays: mappedDisplays
+        )
+    }
+
     // MARK: - Displays and paused
 
     private static func parseDisplays(_ debug: [String: Any]) -> [DisplayWorkspaceStatus] {
@@ -54,6 +88,18 @@ enum SpacemanParser {
     }
 
     // MARK: - Workspace-state.json
+
+    private static func parseStateActive(_ state: [String: Any]) -> [String: String] {
+        guard let active = state["active"] as? [Any] else { return [:] }
+        var byRole: [String: String] = [:]
+        for entry in active {
+            guard let pair = entry as? [Any], pair.count >= 2,
+                  let role = pair[0] as? String, !role.isEmpty,
+                  let id = workspaceID(pair[1]) else { continue }
+            byRole[role] = id
+        }
+        return byRole
+    }
 
     private static func parseStateOccupied(_ state: [String: Any]) -> [WorkspaceEntry] {
         var table: [String: [WorkspaceApp]] = [:]

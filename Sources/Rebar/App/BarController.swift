@@ -28,7 +28,6 @@ final class BarController {
     private var lastCpuRamSample = Date.distantPast
     private var lastClockMinute: Int?
     private var lastRSSIRefresh = Date.distantPast
-    private var stateWatch = StateFileWatch()
     private var lastWorkspaceSafetyPoll = Date.distantPast
     private var isStarted = false
     private var workspaceObserverTokens: [any NSObjectProtocol] = []
@@ -107,7 +106,7 @@ final class BarController {
 
     private func startSources() {
         appSource.start(onChange: { [weak self] info in
-            guard let self else { return }
+            guard let self, info != self.state.frontApp else { return }
             self.state.frontApp = info
             self.renderAll()
         }, onHint: { [weak self] in
@@ -115,19 +114,19 @@ final class BarController {
         })
 
         mediaSource.start(onChange: { [weak self] info in
-            guard let self else { return }
+            guard let self, info != self.state.nowPlaying else { return }
             self.state.nowPlaying = info
             self.renderAll()
         })
 
         powerSource.start(onChange: { [weak self] info in
-            guard let self else { return }
+            guard let self, info != self.state.battery else { return }
             self.state.battery = info
             self.renderAll()
         })
 
         netSource.start(onChange: { [weak self] info in
-            guard let self else { return }
+            guard let self, info != self.state.network else { return }
             if info.isConnected && !self.state.network.isConnected {
                 self.lastRSSIRefresh = .distantPast
             }
@@ -142,16 +141,16 @@ final class BarController {
             guard let self else { return }
             for await _ in self.provider.changes {
                 if Task.isCancelled { break }
-                self.handleDirectorySignal()
+                if let fast = self.provider.fastSnapshot(previous: self.state.workspace, displays: self.displays) {
+                    if fast != self.state.workspace {
+                        self.state.workspace = fast
+                        self.renderAll()
+                    }
+                } else {
+                    self.triggerWorkspaceRefresh()
+                }
             }
         }
-    }
-
-    /// The Spaceman support directory changes constantly (logs, idle state rewrites); only
-    /// new workspace-state.json bytes mean a switch (`StateFileWatch`).
-    private func handleDirectorySignal() {
-        guard stateWatch.changed() else { return }
-        triggerWorkspaceRefresh()
     }
 
     private func triggerWorkspaceRefresh() {
@@ -162,7 +161,6 @@ final class BarController {
         }
         workspaceRefreshInFlight = true
         workspaceRefreshPending = false
-        stateWatch.accept()
         workspaceRefreshTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let snapshot = await self.provider.snapshot()
@@ -267,9 +265,7 @@ final class BarController {
     }
 
     private func pollWorkspaceSafety(now: Date) -> TimeInterval {
-        if stateWatch.changed() {
-            triggerWorkspaceRefresh()
-        } else if now.timeIntervalSince(lastWorkspaceSafetyPoll) >= Self.workspaceSafetyPollInterval {
+        if now.timeIntervalSince(lastWorkspaceSafetyPoll) >= Self.workspaceSafetyPollInterval {
             lastWorkspaceSafetyPoll = now
             triggerWorkspaceRefresh()
         }
@@ -339,6 +335,9 @@ final class BarController {
         })
         workspaceObserverTokens.append(observe(center: workspaceCenter, name: NSWorkspace.didWakeNotification) { [weak self] in
             self?.screensDidWake()
+        })
+        workspaceObserverTokens.append(observe(center: workspaceCenter, name: NSWorkspace.activeSpaceDidChangeNotification) { [weak self] in
+            self?.triggerWorkspaceRefresh()
         })
         notificationTokens.append(observe(center: NotificationCenter.default, name: NSApplication.didChangeScreenParametersNotification) { [weak self] in
             self?.resyncDisplays()
