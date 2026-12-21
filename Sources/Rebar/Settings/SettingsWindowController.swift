@@ -2,8 +2,8 @@ import AppKit
 import Foundation
 
 /// Normal titled settings window (SPEC §14.9): 720×520 content, sidebar +
-/// content, AppKit only. Built on open and fully released on close by dropping
-/// the controller (the bar's `settingsController` is cleared in `onClose`).
+/// content, AppKit only. Runs inside the short-lived `rebar settings` process
+/// (`SettingsProcess`); closing the window ends that process.
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     static let contentSize = NSSize(width: 720, height: 520)

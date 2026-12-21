@@ -18,7 +18,6 @@ final class BarController {
     var controlServer: ControlSocketServer?
     let badges = SpacemanBadges()
     let popupHost = PopupHost()
-    var settingsController: SettingsWindowController?
 
     var state = BarState()
     var privacy = PrivacyState()
@@ -128,8 +127,6 @@ final class BarController {
         workspaceRefreshInFlight = false
         workspaceRefreshPending = false
         popupHost.close()
-        settingsController?.close()
-        settingsController = nil
         fullscreenMonitor.stop()
         appSource.stop()
         mediaSource.stop()

@@ -230,18 +230,18 @@ Built-in Retina Display). Measured on the integrated v0.1.0 tree with the defaul
 
 | Metric | Budget | Measured on v0.1.0 | How |
 | --- | --- | --- | --- |
-| Memory (phys_footprint), all modules, 2 displays | ≤ 20 MB steady | 14.3 MB avg (max 14.7 MB) | `rebar bench 60` |
+| Memory (phys_footprint), all modules, 2 displays | ≤ 20 MB steady | 13.0 MB avg (max 13.2 MB) | `rebar bench 60` |
 | Memory growth over 1 h active use | < 0.5 MB | not measured (short bench) | bench while cycling workspaces and music |
-| Idle CPU | ≤ 0.1% avg | 0.06% avg over 60 s | `rebar bench 60` (CPU-time delta ÷ wall time) |
+| Idle CPU | ≤ 0.1% avg | 0.05% avg over 60 s (3 runs) | `rebar bench 60` (CPU-time delta ÷ wall time) |
 | Spaceman switch → bar update | ≤ 50 ms signal, ≤ 1 s worst | event-driven fast path; not timed in bench | timestamped log in debug builds |
 | Process spawns in steady state | 0 | 0 direct children | `rebar bench --spawns 10` |
 | Cold start to first frame | < 150 ms | not timed in bench | `os_signpost` |
-| Memory with settings window open | ≤ 40 MB, back ≤ 10 s after close | 22.1 MB open, recovered to ≤ 20 MB in 1.25 s | `rebar bench --settings` |
+| Settings window | own process ≤ 40 MB; bar keeps ≤ +0.5 MB after close | 21 MB settings process; bar +0.07–0.36 MB | `rebar bench --settings` |
 
 **Commands used:** run from the repository root:
 
 ```sh
-scripts/check                 # release build, 290 tests, SPEC §6.1 config check, 60 s bench
+scripts/check                 # release build, 289 tests, SPEC §6.1 config check, 60 s bench
 rebar bench 60
 rebar bench --spawns 10
 rebar bench --settings 5

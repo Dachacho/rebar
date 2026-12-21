@@ -1,23 +1,17 @@
 import Foundation
 
-/// `rebar settings`: asks the running bar to open its settings window via the
-/// §14.7 control socket.
+/// `rebar settings`: runs the settings window in this process until it closes
+/// (SPEC §14.9, decision 56). A second call brings the open window forward.
 enum SettingsCommand {
+    @MainActor
     static func run(_ arguments: [String]) -> Int32 {
         if arguments == ["-h"] || arguments == ["--help"] {
-            CLIOutput.out("USAGE\n  rebar settings    open the settings window in the running bar")
+            CLIOutput.out("USAGE\n  rebar settings    open the settings window (its own process; closing it exits)")
             return 0
         }
         guard arguments.isEmpty else {
             return CLIUsage.error("settings takes no arguments")
         }
-        switch ControlSocketClient.send(.settings) {
-        case .success:
-            CLIOutput.out("settings requested")
-            return 0
-        case .failure(let error):
-            CLIOutput.err("settings failed: \(error.message)")
-            return 1
-        }
+        SettingsProcess.runWindow()
     }
 }
