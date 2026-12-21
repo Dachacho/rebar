@@ -1,12 +1,12 @@
 class Rebar < Formula
   desc "Tiny native macOS status bar for spaceman"
-  homepage "https://github.com/anomalyco/rebar"
+  homepage "https://github.com/Dachacho/rebar"
   # TODO(release): replace the placeholder sha256 with the v0.1.0 tarball hash
   # once the repository is public and the tag is pushed (milestone 14).
-  url "https://github.com/anomalyco/rebar/archive/refs/tags/v0.1.0.tar.gz"
+  url "https://github.com/Dachacho/rebar/archive/refs/tags/v0.1.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "MIT"
-  head "https://github.com/anomalyco/rebar.git", branch: "main"
+  head "https://github.com/Dachacho/rebar.git", branch: "main"
 
   depends_on :macos
 

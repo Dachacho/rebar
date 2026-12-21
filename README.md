@@ -67,11 +67,10 @@ and a live config edit. Capture instructions live in [docs/media/README.md](docs
 Once the tap is published, install the formula built from source:
 
 ```sh
-brew install YOUR_GITHUB_USER/tap/rebar
+brew install Dachacho/tap/rebar
 ```
 
-Replace `YOUR_GITHUB_USER` with the GitHub account hosting the tap. The source formula lives at
-[`Formula/rebar.rb`](Formula/rebar.rb); it runs `swift build -c release`; no prebuilt binary is downloaded.
+The source formula lives at [`Formula/rebar.rb`](Formula/rebar.rb); it runs `swift build -c release`; no prebuilt binary is downloaded.
 
 ### Build from source
 
