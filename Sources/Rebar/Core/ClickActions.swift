@@ -11,13 +11,6 @@ struct BarPillHit {
     var scale: Double
 }
 
-/// Result of resolving a module click before it is performed.
-enum ClickDestination: Sendable, Equatable {
-    case popup(PopupKind)
-    case open(String)
-    case none
-}
-
 /// A validated `open <target>` target (SPEC §14.1).
 enum ClickTarget: Sendable, Equatable {
     case url(URL)
@@ -45,37 +38,6 @@ enum ClickTarget: Sendable, Equatable {
             return .url(URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath))
         }
         return .bundleID(trimmed)
-    }
-}
-
-/// Maps a module name plus its optional `on_click` to an action (SPEC §14.1).
-enum ModuleClickResolver {
-    static let wifiSettingsTarget = "x-apple.systempreferences:com.apple.wifi-settings-extension"
-    static let focusSettingsTarget = "x-apple.systempreferences:com.apple.Focus-Settings.extension"
-
-    static func destination(module: String, action: ModuleClickAction?) -> ClickDestination {
-        switch action ?? .defaultAction {
-        case .none:
-            return .none
-        case .open(let target):
-            return .open(target)
-        case .defaultAction:
-            return defaultDestination(for: module)
-        }
-    }
-
-    /// Default actions: clock/cpu/ram/battery open popups; wifi/focus open
-    /// their System Settings pane; everything else does nothing.
-    static func defaultDestination(for module: String) -> ClickDestination {
-        switch module {
-        case "clock": return .popup(.clock)
-        case "cpu": return .popup(.cpu)
-        case "ram": return .popup(.ram)
-        case "battery": return .popup(.battery)
-        case "wifi": return .open(wifiSettingsTarget)
-        case "focus": return .open(focusSettingsTarget)
-        default: return .none
-        }
     }
 }
 

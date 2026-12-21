@@ -27,7 +27,7 @@ private func popupDecodeFailure(_ source: String) -> ConfigError? {
     #expect(config.modules.clock.firstWeekday == .monday)
     #expect(config.modules.battery.criticalThreshold == 5)
     #expect(config.modules.cpu.common.onClick == .open("x-apple.systempreferences:com.apple.Activity-Settings.extension"))
-    #expect(config.modules.ram.common.onClick == Optional(ModuleClickAction.none))
+    #expect(config.modules.ram.common.onClick == Optional(OnClickAction.none))
     #expect(config.modules.battery.common.onClick == .default)
 
     let good = try ConfigLoader.decode("""

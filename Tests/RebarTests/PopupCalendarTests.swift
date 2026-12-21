@@ -160,28 +160,15 @@ private func calendarPopupDocument() -> PopupDocument {
     #expect(document.calendar?.weeks[3][0]?.isToday == true)
 }
 
-@Test func clickResolverDefaultsAndOverrides() {
-    #expect(ModuleClickResolver.destination(module: "clock", action: nil) == .popup(.clock))
-    #expect(ModuleClickResolver.destination(module: "cpu", action: nil) == .popup(.cpu))
-    #expect(ModuleClickResolver.destination(module: "ram", action: nil) == .popup(.ram))
-    #expect(ModuleClickResolver.destination(module: "battery", action: nil) == .popup(.battery))
-    #expect(ModuleClickResolver.destination(module: "wifi", action: nil) == .open(ModuleClickResolver.wifiSettingsTarget))
-    #expect(ModuleClickResolver.destination(module: "focus", action: nil) == .open(ModuleClickResolver.focusSettingsTarget))
-    #expect(ModuleClickResolver.destination(module: "front_app", action: nil) == .none)
-    #expect(ModuleClickResolver.destination(module: "clock", action: Optional(ModuleClickAction.none)) == .none)
-    #expect(ModuleClickResolver.destination(module: "clock", action: .open("/tmp/x")) == .open("/tmp/x"))
-    #expect(ModuleClickResolver.destination(module: "wifi", action: .default) == .open(ModuleClickResolver.wifiSettingsTarget))
-}
-
 @Test func clickActionParsesAndSerializes() {
-    #expect(ModuleClickAction.parse("default") == .default)
-    #expect(ModuleClickAction.parse("none") == Optional(ModuleClickAction.none))
-    #expect(ModuleClickAction.parse("open https://example.com") == .open("https://example.com"))
-    #expect(ModuleClickAction.parse("open   /Applications/Safari.app  ") == .open("/Applications/Safari.app"))
-    #expect(ModuleClickAction.parse("open ") == nil)
-    #expect(ModuleClickAction.parse("open") == nil)
-    #expect(ModuleClickAction.parse("bogus") == nil)
-    #expect(ModuleClickAction.open("x-apple.systempreferences:com.apple.wifi-settings-extension").tomlValue
+    #expect(OnClickAction.parse("default") == .default)
+    #expect(OnClickAction.parse("none") == Optional(OnClickAction.none))
+    #expect(OnClickAction.parse("open https://example.com") == .open("https://example.com"))
+    #expect(OnClickAction.parse("open   /Applications/Safari.app  ") == .open("/Applications/Safari.app"))
+    #expect(OnClickAction.parse("open ") == nil)
+    #expect(OnClickAction.parse("open") == nil)
+    #expect(OnClickAction.parse("bogus") == nil)
+    #expect(OnClickAction.open("x-apple.systempreferences:com.apple.wifi-settings-extension").tomlValue
         == "open x-apple.systempreferences:com.apple.wifi-settings-extension")
 }
 

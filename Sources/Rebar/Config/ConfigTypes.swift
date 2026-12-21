@@ -89,8 +89,6 @@ enum OnClickAction: Sendable, Equatable {
     var tomlValue: String { rawValue }
 }
 
-typealias ModuleClickAction = OnClickAction
-
 /// First column of the clock popup's month grid. `locale` follows the system calendar.
 enum FirstWeekday: String, Sendable, Equatable, CaseIterable {
     case locale
