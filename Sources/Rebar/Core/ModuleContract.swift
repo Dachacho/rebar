@@ -26,6 +26,8 @@ struct RenderElement: Sendable, Equatable {
     var rim: ColorPair?
     /// SF Symbol weight; `nil` uses the bar's weight.
     var weight: FontWeight?
+    /// Fades an app icon (workspaces you are not on). 1 = full.
+    var opacity: Double = 1
     /// Hover message (SPEC §14.2 error dot). `nil` means no hover target.
     var tooltip: String?
     /// Workspace chip metadata for hit-testing and the separate active capsule layer.
@@ -37,6 +39,7 @@ struct RenderElement: Sendable, Equatable {
         cornerRadius: Double? = nil,
         horizontalPadding: Double? = nil,
         rim: ColorPair? = nil,
+        opacity: Double = 1,
         weight: FontWeight? = nil,
         tooltip: String? = nil,
         workspaceChip: WorkspaceChipMarker? = nil
@@ -46,6 +49,7 @@ struct RenderElement: Sendable, Equatable {
         self.cornerRadius = cornerRadius
         self.horizontalPadding = horizontalPadding
         self.rim = rim
+        self.opacity = opacity
         self.weight = weight
         self.tooltip = tooltip
         self.workspaceChip = workspaceChip

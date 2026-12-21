@@ -1,46 +1,49 @@
 import Foundation
 
 /// Overflow resolution for the bar (SPEC §14.11): when the left and right sections do not
-/// fit (including the space clamped away by a notch), truncate the lowest-priority module
-/// text first: `now_playing`, then `front_app`. Text shrinks one character at a time with
-/// an ellipsis; when nothing is left the text element is removed (icons stay).
+/// fit (including the space clamped away by a notch), give up the least useful content first:
+/// `now_playing` text, then `front_app` text, then workspace app icons, then workspace ids
+/// far from the active one. The active workspace always stays.
 @MainActor
 enum OverflowLayout {
     static let truncationPriority = ["now_playing", "front_app"]
 
-    /// Returns `sections` with low-priority text shortened until the layout fits, or until
-    /// there is nothing left to truncate.
+    /// Which side has to shrink. A notch splits the bar, so shortening the other side is useless.
+    enum Pressure { case left, right, both }
+
+    /// Returns `sections` with low-priority content removed until the layout fits, or until
+    /// there is nothing left to give up.
     static func resolve(
         sections: BarSections,
         badgeModel: PillModel?,
         bar: BarConfig,
         pill: PillConfig,
+        resolved: ResolvedConfig,
         geometry: BarScreenGeometry,
         text: TextRenderer
     ) -> BarSections {
         var result = sections
-        var iterations = 0
-        while overflows(
-            sections: result, badgeModel: badgeModel, bar: bar, pill: pill,
-            geometry: geometry, text: text
-        ), iterations < 512 {
-            iterations += 1
-            let shortenedFirst = shorten(module: truncationPriority[0], in: &result)
-            let shortenedSecond = shortenedFirst || shorten(module: truncationPriority[1], in: &result)
-            if !shortenedSecond { break }
+        let ink = Ink(resolved)
+        for _ in 0..<512 {
+            guard let side = pressure(
+                sections: result, badgeModel: badgeModel, bar: bar, pill: pill, geometry: geometry, text: text
+            ) else { break }
+            let shrunk = truncationPriority.contains { shorten(module: $0, in: &result, side: side) }
+                || shrinkWorkspaces(in: &result, side: side, ink: ink)
+            if !shrunk { break }
         }
         return result
     }
 
-    /// True when left/right sections cross their notch-side limit or each other.
-    static func overflows(
+    /// The side that crosses its notch-side limit, `both` when they collide, nil when all fits.
+    static func pressure(
         sections: BarSections,
         badgeModel: PillModel?,
         bar: BarConfig,
         pill: PillConfig,
         geometry: BarScreenGeometry,
         text: TextRenderer
-    ) -> Bool {
+    ) -> Pressure? {
         let barWidth = geometry.width
         let padding = bar.padding
         let gap = bar.gap
@@ -53,7 +56,7 @@ enum OverflowLayout {
         let leftWidths = leftModels.map { width(of: $0, pill: pill, text: text) }
         let leftTotal = leftWidths.reduce(0, +) + gap * Double(max(0, leftModels.count - 1))
         let leftEnd = padding + leftTotal
-        if !leftModels.isEmpty, leftEnd > leftLimit + 0.001 { return true }
+        if !leftModels.isEmpty, leftEnd > leftLimit + 0.001 { return notch == nil ? .both : .left }
 
         var rightEnd = barWidth - padding
         if let badgeModel {
@@ -62,14 +65,14 @@ enum OverflowLayout {
         let rightWidths = rightModels.map { width(of: $0, pill: pill, text: text) }
         let rightTotal = rightWidths.reduce(0, +) + gap * Double(max(0, rightModels.count - 1))
         let rightStart = rightEnd - rightTotal
-        if !rightModels.isEmpty, rightStart < rightMin - 0.001 { return true }
+        if !rightModels.isEmpty, rightStart < rightMin - 0.001 { return notch == nil ? .both : .right }
 
         if !leftModels.isEmpty {
             let rightBoundary = rightModels.isEmpty ? rightEnd : rightStart
             let requiredGap = (rightModels.isEmpty && badgeModel == nil) ? 0 : gap
-            if leftEnd + requiredGap > rightBoundary + 0.001 { return true }
+            if leftEnd + requiredGap > rightBoundary + 0.001 { return .both }
         }
-        return false
+        return nil
     }
 
     private static func width(of model: PillModel, pill: PillConfig, text: TextRenderer) -> Double {
@@ -78,10 +81,10 @@ enum OverflowLayout {
 
     // MARK: - Truncation
 
-    private static func shorten(module: String, in sections: inout BarSections) -> Bool {
-        if shortenFirstText(in: &sections.left, module: module) { return true }
-        if shortenFirstText(in: &sections.center, module: module) { return true }
-        return shortenFirstText(in: &sections.right, module: module)
+    private static func shorten(module: String, in sections: inout BarSections, side: Pressure) -> Bool {
+        if side != .right, shortenFirstText(in: &sections.left, module: module) { return true }
+        if side == .both, shortenFirstText(in: &sections.center, module: module) { return true }
+        return side != .left && shortenFirstText(in: &sections.right, module: module)
     }
 
     private static func shortenFirstText(in pills: inout [PillModel], module: String) -> Bool {

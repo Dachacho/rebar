@@ -54,7 +54,7 @@ import Testing
         #expect(laidOut.allSatisfy { $0.cornerRadius == 6 && !$0.border })
     }
 
-    @Test func workspaceChipsKeepTwelvePointSlotGap() throws {
+    @Test func workspaceChipsReserveTheCapsulePadding() throws {
         var config = Config()
         config.modules.workspaces.appIcons = .none
         let state = BarState(
@@ -78,20 +78,18 @@ import Testing
             display: DisplayInfo(uuid: "D1", name: "Built-in", isMain: true)
         )
         let elements = WorkspacesModule.render(context)
-        #expect(elements.count == 5)
-        #expect(elements[1] == RenderElement(.space(4)))
-        #expect(elements[3] == RenderElement(.space(4)))
+        #expect(elements.count == 3)
 
         let text = TextRenderer()
         let placed = BarLayout.layoutElements(elements, startingAt: 0, text: text).elements
         let digit = try #require(placed.first)
-        let active = try #require(placed.dropFirst(2).first)
-        let third = try #require(placed.dropFirst(4).first)
+        let active = try #require(placed.dropFirst(1).first)
+        let third = try #require(placed.dropFirst(2).first)
 
-        // Unselected chip starts at the digit; the active capsule adds 6 pt padding per side.
-        #expect(active.x - digit.x - digit.width == 12)
-        #expect(active.width == digit.width + 12)
-        #expect(third.x - active.x - active.width == 12)
+        // Active or not, every chip has the same 6 pt padding, so digits sit 16 pt apart.
+        #expect(active.x - digit.x - digit.width == 4)
+        #expect(active.width == digit.width)
+        #expect(third.x - active.x - active.width == 4)
         #expect(active.element.workspaceChip == WorkspaceChipMarker(id: "2", isActive: true))
         #expect(active.element.rim == nil)
     }

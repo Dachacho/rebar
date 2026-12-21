@@ -204,7 +204,7 @@ extension BarRenderer {
                 if chipAction != .none {
                     chipRegions.append(BarHitRegion(
                         kind: .workspaceChip(id: marker.id),
-                        rect: marker.isActive ? rect : Self.padded(rect, gap: Self.chipGap),
+                        rect: Self.padded(rect, gap: BarLayout.innerGap),
                         action: chipAction,
                         workspaceID: marker.id,
                         hoverModules: []
@@ -314,9 +314,6 @@ extension BarRenderer {
             capsule.add(animation, forKey: key)
         }
     }
-
-    /// Space between two workspace digits (decision 33).
-    static let chipGap = 12.0
 
     /// Widens a hover/click target into the empty gap beside it (never past the middle), so
     /// the highlight has the active capsule's 6 pt inset instead of touching the text.

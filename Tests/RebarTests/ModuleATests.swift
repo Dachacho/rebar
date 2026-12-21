@@ -116,8 +116,7 @@ struct ModuleATests {
         )
         let ctx = moduleAContext(config: config, state: state)
         let elements = WorkspacesModule.render(ctx)
-        try #require(elements.count == 5) // chip, 4 pt space, chip, ... (12 pt visible gap)
-        #expect(elements[1] == RenderElement(.space(4)))
+        try #require(elements.count == 3)
 
         let chips = moduleAChips(elements)
         try #require(chips.count == 3)
@@ -130,6 +129,7 @@ struct ModuleATests {
         #expect(moduleAChipStyle(chips[2])?.background == nil)
         #expect(moduleAChipStyle(chips[2])?.cornerRadius == ctx.resolved.pill.radius)
         #expect(moduleAChipStyle(chips[2])?.paddingX == 6)
+        #expect(chips.map(\.rim) == [ctx.tokens.pillBorder, nil, nil]) // visible on the other display
         #expect(moduleAChipMarker(chips[0]) == WorkspaceChipMarker(id: "1", isActive: false))
         #expect(moduleAChipMarker(chips[1]) == WorkspaceChipMarker(id: "2", isActive: false))
         #expect(moduleAChipMarker(chips[2]) == WorkspaceChipMarker(id: "3", isActive: true))
@@ -197,11 +197,11 @@ struct ModuleATests {
         let elements = WorkspacesModule.render(moduleAContext(config: config, state: state))
         let chips = moduleAChips(elements)
         #expect(chips.count == 10)
-        #expect(elements.count == 19)
+        #expect(elements.count == 10)
         #expect(chips.compactMap { moduleAChipText($0) } == (1...10).map { String($0) })
     }
 
-    @Test func workspacesLabelNoneOmitsText() throws {
+    @Test func workspacesLabelNoneFallsBackToIdsWithoutIcons() throws {
         var config = Config()
         config.modules.workspaces.label = .none
         config.modules.workspaces.appIcons = .none
@@ -211,7 +211,7 @@ struct ModuleATests {
         )
         let chips = moduleAChips(WorkspacesModule.render(moduleAContext(config: config, state: state)))
         try #require(chips.count == 2)
-        #expect(chips.allSatisfy { moduleAChipChildren($0).isEmpty })
+        #expect(chips.compactMap { moduleAChipText($0) } == ["1", "2"])
         #expect(chips.allSatisfy { moduleAChipStyle($0)?.background == nil })
     }
 
@@ -232,8 +232,8 @@ struct ModuleATests {
         let chips = moduleAChips(WorkspacesModule.render(moduleAContext(config: config, state: state)))
         try #require(chips.count == 1)
         #expect(moduleAChipChildren(chips[0]) == [
-            RenderElement(.appIcon(pid: 1, size: 16)),
-            RenderElement(.appIcon(pid: 2, size: 16)),
+            RenderElement(.appIcon(pid: 1, size: 16), opacity: 0.7),
+            RenderElement(.appIcon(pid: 2, size: 16), opacity: 0.7),
         ])
     }
 

@@ -8,7 +8,8 @@ enum PopupDocuments {
 
     // MARK: - CPU
 
-    static func cpu(_ detail: CpuDetail) -> PopupDocument {
+    /// Process names say what you are running, so privacy mode leaves them out.
+    static func cpu(_ detail: CpuDetail, privacy: Bool = false) -> PopupDocument {
         let busy = detail.userPercent.flatMap { user in detail.systemPercent.map { user + $0 } }
         let header = PopupHeader(
             title: "CPU", value: percent(busy, decimals: 0), detail: "in use",
@@ -28,14 +29,14 @@ enum PopupDocuments {
             percent(usage.value, decimals: 1)
         })
         return PopupDocument(
-            width: defaultWidth, header: header, sections: [usage, processes],
+            width: defaultWidth, header: header, sections: privacy ? [usage] : [usage, processes],
             footer: PopupFooter(title: "Activity Monitor", action: .openActivityMonitor)
         )
     }
 
     // MARK: - RAM
 
-    static func ram(_ detail: RamDetail) -> PopupDocument {
+    static func ram(_ detail: RamDetail, privacy: Bool = false) -> PopupDocument {
         let total = Double(max(detail.totalBytes, 1))
         let used = Double(detail.usedBytes) / total
         let compressed = min(Double(detail.compressedBytes) / total, used)
@@ -60,7 +61,7 @@ enum PopupDocuments {
             formatBytes(UInt64(max(0, usage.value)))
         })
         return PopupDocument(
-            width: defaultWidth, header: header, sections: [memory, processes],
+            width: defaultWidth, header: header, sections: privacy ? [memory] : [memory, processes],
             footer: PopupFooter(title: "Activity Monitor", action: .openActivityMonitor)
         )
     }

@@ -13,7 +13,7 @@ enum WorkspacesModule: BarModuleRenderer {
             return ModuleSupport.wrap([dot], style: style, ctx: context)
         }
 
-        let ids = visibleIDs(cfg: cfg, snapshot: snapshot)
+        let ids = visibleIDs(cfg: cfg, snapshot: snapshot, order: context.state.workspaceOrder)
         let error = snapshot.lastError
         guard !ids.isEmpty || error != nil || snapshot.paused else { return [] }
 
@@ -25,24 +25,17 @@ enum WorkspacesModule: BarModuleRenderer {
             makeChip(id: id, apps: occupied[id] ?? [], cfg: cfg, style: style, snapshot: snapshot, ctx: context)
         }
 
-        // Decision 33: one 12 pt slot gap everywhere (4 inner gap + 4 space + 4 inner gap).
-        // Only the active capsule is padded (6 pt per side), so its edge sits 12 pt from a
-        // neighbour's digit while unselected digits are 12 pt apart.
-        var elements: [RenderElement] = []
-        for (index, chip) in chips.enumerated() {
-            if index > 0 { elements.append(RenderElement(.space(4))) }
-            elements.append(chip)
-        }
+        // Every chip reserves the capsule's padding and its own icons whether or not it is
+        // active, so switching moves only the highlight, never a target (decision 59).
+        var elements = chips
         // Spaceman error: a danger dot after the last chip; hovering shows the message.
         if let error, !error.isEmpty {
-            if !elements.isEmpty { elements.append(RenderElement(.space(4))) }
             elements.append(
                 RenderElement(.dot(size: 6, color: context.tokens.danger), tooltip: error)
             )
         }
         // Paused: faint pause.fill at the end of the workspaces module.
         if snapshot.paused {
-            if !elements.isEmpty { elements.append(RenderElement(.space(4))) }
             elements.append(
                 RenderElement(.symbol("pause.fill", size: style.iconSize, color: context.tokens.textFaint), weight: style.weight)
             )
@@ -52,7 +45,7 @@ enum WorkspacesModule: BarModuleRenderer {
 
     // MARK: - Workspace selection
 
-    private static func visibleIDs(cfg: WorkspacesConfig, snapshot: WorkspaceSnapshot) -> [String] {
+    private static func visibleIDs(cfg: WorkspacesConfig, snapshot: WorkspaceSnapshot, order: [WorkspaceID]) -> [String] {
         var ids = Set<String>()
         if cfg.show == .all {
             for number in 1...10 {
@@ -71,7 +64,9 @@ enum WorkspacesModule: BarModuleRenderer {
         for id in cfg.pinned {
             ids.insert(id)
         }
-        return ids.sorted(by: naturalOrder)
+        // Spaceman's listing order: `workspace_order` first, then the rest naturally.
+        let listed = order.filter { ids.remove($0) != nil }
+        return listed + ids.sorted(by: naturalOrder)
     }
 
     /// Numeric IDs `1`–`10` ascending, then named IDs `A`–`Z`.
@@ -92,6 +87,9 @@ enum WorkspacesModule: BarModuleRenderer {
 
     // MARK: - Chip construction
 
+    static let chipPadding = 6.0
+    private static let inactiveIconOpacity = 0.7
+
     private static func makeChip(
         id: String,
         apps: [WorkspaceApp],
@@ -108,8 +106,13 @@ enum WorkspacesModule: BarModuleRenderer {
         )
         let paused = snapshot.paused
 
+        let wantsIcons = cfg.appIcons == .all || (cfg.appIcons == .active && activeHere)
+        let icons = wantsIcons && !ctx.state.privacyMode ? apps.prefix(cfg.maxIcons) : []
+        // Without icons (privacy, an empty workspace) the id always shows: no blank targets.
+        let showsLabel = cfg.label == .id || icons.isEmpty
+
         var children: [RenderElement] = []
-        if cfg.label == .id {
+        if showsLabel {
             let color: ColorPair
             if paused {
                 color = ctx.tokens.textFaint
@@ -122,19 +125,10 @@ enum WorkspacesModule: BarModuleRenderer {
             }
             children.append(RenderElement(.text(id, font: style.font, color: color)))
         }
-        // Floating focused window: faint square.on.square 10 pt after the label.
-        // Layout adds innerGap 4 on both sides of a .space, so .space(2) yields 4+2+4 = 10 pt.
-        if snapshot.floating.contains(id) {
-            if cfg.label == .id { children.append(RenderElement(.space(2))) }
-            children.append(
-                RenderElement(.symbol("square.on.square", size: style.iconSize, color: ctx.tokens.textFaint), weight: style.weight)
-            )
-        }
-        let showIcons = !ctx.state.privacyMode && (cfg.appIcons == .all || (cfg.appIcons == .active && activeHere))
-        if showIcons, cfg.maxIcons > 0 {
-            for app in apps.prefix(cfg.maxIcons) {
-                children.append(RenderElement(.appIcon(pid: app.pid, size: style.iconSize)))
-            }
+        for app in icons {
+            children.append(RenderElement(
+                .appIcon(pid: app.pid, size: style.iconSize), opacity: activeHere && !paused ? 1 : inactiveIconOpacity
+            ))
         }
         // The active capsule is drawn by the renderer as its own layer behind the chips
         // (SPEC §14.1 capsule glide); the chip carries only its content and identity.
@@ -144,8 +138,10 @@ enum WorkspacesModule: BarModuleRenderer {
                 children,
                 background: nil,
                 cornerRadius: ctx.resolved.pill.radius,
-                paddingX: selected ? 6 : 0
+                paddingX: chipPadding
             ),
+            // An outline without a fill: visible right now, but on another display.
+            rim: activeElsewhere && !activeHere && !paused ? ctx.tokens.pillBorder : nil,
             workspaceChip: WorkspaceChipMarker(id: id, isActive: selected)
         )
     }

@@ -20,6 +20,7 @@ final class PopupHost {
     private var scale: Double = 2
     private(set) var resolved: ResolvedConfig?
     private(set) var appearance: ColorAppearance = .dark
+    private var privacy = false
     private var calendarMonth: Date?
     private var nextRefresh: Date?
 
@@ -34,8 +35,9 @@ final class PopupHost {
     // MARK: - Environment
 
     /// Stores the current resolved config/appearance; rebuilds an open popup when they change.
-    func configure(resolved: ResolvedConfig, appearance: ColorAppearance) {
-        let changed = self.resolved != resolved || self.appearance != appearance
+    func configure(resolved: ResolvedConfig, appearance: ColorAppearance, privacy: Bool) {
+        let changed = self.resolved != resolved || self.appearance != appearance || self.privacy != privacy
+        self.privacy = privacy
         self.resolved = resolved
         self.appearance = appearance
         if changed, isOpen { refresh() }
@@ -156,9 +158,9 @@ final class PopupHost {
             return (CalendarPopup.document(month: month, today: now, calendar: calendar), false)
         case .cpu:
             let detail = dataProvider.cpuDetail(now: now)
-            return (PopupDocuments.cpu(detail), detail.warmingUp)
+            return (PopupDocuments.cpu(detail, privacy: privacy), detail.warmingUp)
         case .ram:
-            return (PopupDocuments.ram(dataProvider.ramDetail()), false)
+            return (PopupDocuments.ram(dataProvider.ramDetail(), privacy: privacy), false)
         case .battery:
             let cfg = resolved.config.modules.battery
             guard let detail = BatteryDetailSource.read(

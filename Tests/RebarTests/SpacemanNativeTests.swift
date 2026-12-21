@@ -19,82 +19,13 @@ private func nativeContext(config: Config = Config(), state: BarState = BarState
     )
 }
 
-private func nativeChipChildren(_ element: RenderElement) -> [RenderElement] {
-    guard case let .chip(children, _, _, _) = element.content else { return [] }
-    return children
-}
-
 private func nativeTempDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory.appending(path: "rebar-native-\(UUID().uuidString.prefix(8))")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }
 
-// MARK: - Parsing floating + status
-
-@Test func floatingUsesFocusedWindowAgainstStateFloating() {
-    let state = nativeData("""
-    {
-      "active": [["Main", 3]],
-      "slots": [[], [], []],
-      "floating": [
-        [{"app": {"pid": 500, "launched_at": 5000}, "window_id": 9}, 2],
-        [{"app": {"pid": 501, "launched_at": 5001}, "window_id": 10}, 3]
-      ]
-    }
-    """)
-    let debugFor = { (focused: String) in nativeData("""
-    {
-      "focused": \(focused),
-      "displays": [{"id": "D1", "workspace": 3}],
-      "tiles": [{"workspace": 3, "window": {"app": {"pid": 700, "launched_at": 7000}, "window_id": 1}}],
-      "floating": []
-    }
-    """) }
-    let floatingFocus = #"{"app": {"pid": 500, "launched_at": 5000}, "window_id": 9}"#
-    let tileFocus = #"{"app": {"pid": 700, "launched_at": 7000}, "window_id": 1}"#
-    let status = nativeData(#"{"mode":"automatic","last_error":null}"#)
-
-    let floating = SpacemanParser.snapshot(stateJSON: state, debugJSON: debugFor(floatingFocus), statusJSON: status)
-    #expect(floating.floating == ["2"])
-    #expect(floating.floatingCandidates == ["2", "3"])
-    #expect(floating.hasFocusInfo)
-    #expect(floating.focusedWindow?.pid == 500)
-
-    let tiled = SpacemanParser.snapshot(stateJSON: state, debugJSON: debugFor(tileFocus), statusJSON: status)
-    #expect(tiled.floating.isEmpty)
-    #expect(tiled.hasFocusInfo)
-
-    let none = SpacemanParser.snapshot(stateJSON: state, debugJSON: debugFor("null"), statusJSON: status)
-    #expect(none.floating.isEmpty)
-    #expect(none.hasFocusInfo)
-    #expect(none.focusedWindow == nil)
-
-    // Older debug replies without `focused`: fall back to every workspace with a float.
-    let legacyDebug = nativeData("""
-    {"displays": [{"id": "D1", "workspace": 3}], "tiles": []}
-    """)
-    let legacy = SpacemanParser.snapshot(stateJSON: state, debugJSON: legacyDebug, statusJSON: status)
-    #expect(!legacy.hasFocusInfo)
-    #expect(legacy.floating == ["2", "3"])
-}
-
-@Test func floatingFallsBackToDebugFloatingWhenStateHasNoList() {
-    let debug = nativeData("""
-    {
-      "focused": {"app": {"pid": 3080, "launched_at": 111}, "window_id": 5555},
-      "displays": [{"id": "D1", "workspace": 2}],
-      "tiles": [],
-      "floating": [
-        {"workspace": 2, "window": {"app": {"pid": 3080, "launched_at": 111}, "window_id": 5555}},
-        {"workspace": 4, "window": {"app": {"pid": 3080, "launched_at": 111}, "window_id": 5556}}
-      ]
-    }
-    """)
-    let snapshot = SpacemanParser.snapshot(stateJSON: nil, debugJSON: debug, statusJSON: nil)
-    #expect(snapshot.floating == ["2"])
-    #expect(snapshot.floatingCandidates == ["2", "4"])
-}
+// MARK: - Parsing status
 
 @Test func statusLastErrorParsesAndClears() {
     let debug = nativeData(#"{"displays":[{"id":"D1","workspace":1}],"tiles":[]}"#)
@@ -129,41 +60,23 @@ private func nativeTempDirectory() throws -> URL {
     #expect(nonString.lastError == nil)
 }
 
-@Test func fastSnapshotPreservesErrorAndRecomputesFloating() {
-    let state = nativeData("""
-    {
-      "active": [["Main", 1]],
-      "slots": [[], [], []],
-      "floating": [[{"app": {"pid": 500, "launched_at": 5000}, "window_id": 9}, 2]]
-    }
-    """)
+@Test func fastSnapshotPreservesErrorAndKeepsFloatingAppsOccupied() {
     let previous = WorkspaceSnapshot(
         available: true,
-        paused: false,
-        occupied: [],
         displays: [DisplayWorkspaceStatus(displayUUID: "D1", activeWorkspace: "1")],
-        lastError: "1 window operation failed",
-        floating: ["2"],
-        floatingCandidates: ["2"],
-        focusedWindow: WorkspaceWindowIdentity(pid: 500, launchedAt: 5000, windowID: 9),
-        hasFocusInfo: true
+        lastError: "1 window operation failed"
     )
-    let fast = SpacemanParser.fastSnapshot(stateJSON: state, previous: previous, displays: [nativeDisplay])
-    #expect(fast?.lastError == "1 window operation failed")
-    #expect(fast?.floating == ["2"])
-    #expect(fast?.floatingCandidates == ["2"])
-
-    // Active-change fast path falls back to the raw candidates until a socket refresh.
-    let switched = nativeData("""
+    let state = nativeData("""
     {
       "active": [["Main", 3]],
       "slots": [[], [], []],
       "floating": [[{"app": {"pid": 500, "launched_at": 5000}, "window_id": 9}, 2]]
     }
     """)
-    let afterSwitch = SpacemanParser.fastSnapshot(stateJSON: switched, previous: previous, displays: [nativeDisplay])
-    #expect(afterSwitch?.floating == ["2"])
-    #expect(afterSwitch?.displays.first?.activeWorkspace == "3")
+    let fast = SpacemanParser.fastSnapshot(stateJSON: state, previous: previous, displays: [nativeDisplay])
+    #expect(fast?.lastError == "1 window operation failed")
+    #expect(fast?.displays.first?.activeWorkspace == "3")
+    #expect(fast?.occupied == [WorkspaceEntry(id: "2", apps: [WorkspaceApp(pid: 500, launchedAt: 5000)])])
 }
 
 // MARK: - Gaps settings sync
@@ -286,39 +199,6 @@ private func nativeTempDirectory() throws -> URL {
 // MARK: - Workspaces module rendering
 
 @Test @MainActor
-func floatingWorkspaceShowsFaintSymbolTenPointsAfterLabel() throws {
-    var config = Config()
-    config.modules.workspaces.pinned = ["1", "2"]
-    config.modules.workspaces.appIcons = .none
-    let state = BarState(
-        workspace: WorkspaceSnapshot(
-            available: true,
-            paused: false,
-            occupied: [],
-            displays: [],
-            floating: ["1"]
-        )
-    )
-    let ctx = nativeContext(config: config, state: state)
-    let chips = WorkspacesModule.render(ctx).filter { element in
-        if case .chip = element.content { return true }
-        return false
-    }
-    try #require(chips.count == 2)
-    let first = nativeChipChildren(chips[0])
-    #expect(first.count == 3)
-    #expect(first[0].content == .text("1", font: ModuleSupport.style(common: config.modules.workspaces.common, ctx: ctx).font, color: ctx.tokens.textFaint))
-    #expect(first[1] == RenderElement(.space(2)))
-    #expect(first[2] == RenderElement(.symbol("square.on.square", size: 16, color: ctx.tokens.textFaint), weight: .regular))
-    let second = nativeChipChildren(chips[1])
-    #expect(second.count == 1)
-    #expect(second.allSatisfy { element in
-        if case .symbol = element.content { return false }
-        return true
-    })
-}
-
-@Test @MainActor
 func pausedShowsFaintPauseAtEndAndErrorDotAfterLastChip() throws {
     var config = Config()
     config.modules.workspaces.appIcons = .none
@@ -333,19 +213,17 @@ func pausedShowsFaintPauseAtEndAndErrorDotAfterLastChip() throws {
     )
     let ctx = nativeContext(config: config, state: state)
     let elements = WorkspacesModule.render(ctx)
-    try #require(elements.count == 5)
+    try #require(elements.count == 3)
     let chip = RenderElement(.chip(
         [RenderElement(.text("4", font: ModuleSupport.style(common: config.modules.workspaces.common, ctx: ctx).font, color: ctx.tokens.textFaint))],
         background: nil,
         cornerRadius: 6,
-        paddingX: 0
+        paddingX: 6
     ))
     #expect(elements[0].content == chip.content)
-    #expect(elements[1] == RenderElement(.space(4)))
-    #expect(elements[2] == RenderElement(.dot(size: 6, color: ctx.tokens.danger), tooltip: "2 window operations failed"))
-    #expect(elements[2].tooltip == "2 window operations failed")
-    #expect(elements[3] == RenderElement(.space(4)))
-    #expect(elements[4] == RenderElement(.symbol("pause.fill", size: 16, color: ctx.tokens.textFaint), weight: .regular))
+    #expect(elements[1] == RenderElement(.dot(size: 6, color: ctx.tokens.danger), tooltip: "2 window operations failed"))
+    #expect(elements[1].tooltip == "2 window operations failed")
+    #expect(elements[2] == RenderElement(.symbol("pause.fill", size: 16, color: ctx.tokens.textFaint), weight: .regular))
 }
 
 @Test @MainActor
@@ -375,7 +253,7 @@ func hoverRegionCoversErrorDotForTooltip() throws {
     )
     let ctx = nativeContext(config: config, state: state)
     let elements = WorkspacesModule.render(ctx)
-    try #require(elements.count == 3)
+    try #require(elements.count == 2)
     let resolved = config.resolve()
     let laidOut = BarLayout.layoutBar(
         sections: BarSections(left: [PillModel(key: "workspaces", elements: elements)]),
@@ -389,7 +267,7 @@ func hoverRegionCoversErrorDotForTooltip() throws {
     let regions = BarHoverController.regions(for: laidOut)
     try #require(regions.count == 1)
     #expect(regions[0].message == "2 window operations failed")
-    let dot = laidOut[0].elements[2]
+    let dot = laidOut[0].elements[1]
     let centerX = laidOut[0].frame.minX + dot.contentX + dot.contentWidth / 2
     #expect(regions[0].rect.contains(CGPoint(x: centerX, y: laidOut[0].frame.midY)))
     #expect(regions[0].rect.midY == laidOut[0].frame.midY)

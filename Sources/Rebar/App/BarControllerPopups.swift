@@ -17,7 +17,7 @@ extension BarController {
             popupHost.close()
             return
         }
-        popupHost.configure(resolved: store.resolved, appearance: resolvedAppearance())
+        popupHost.configure(resolved: store.resolved, appearance: resolvedAppearance(), privacy: state.privacyMode)
         let anchor = PopupAnchor(
             moduleRect: hit.moduleRect,
             barRect: hit.barRect,

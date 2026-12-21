@@ -1,6 +1,7 @@
 import Foundation
 
-/// Read-only view of spaceman's `[settings.gaps]` (SPEC §14.2 settings sync, decision 11).
+/// Read-only view of spaceman's `[settings.gaps]` and `settings.workspace_order`
+/// (SPEC §14.2 settings sync, decisions 11 and 59).
 ///
 /// Path resolution and defaults come from anomalyco/spaceman `src/config/paths.rs:38-42`
 /// (`SPACEMAN_CONFIG` else `~/Library/Application Support/Spaceman/config.toml`) and
@@ -10,6 +11,9 @@ struct SpacemanGaps: Sendable, Equatable {
     var inner: Double?
     var outer: Double?
     var top: Double?
+    /// `settings.workspace_order` (`docs/configuration.md:393-400`): numbers and letters listed
+    /// first; the rest follow in natural order.
+    var workspaceOrder: [WorkspaceID] = []
 
     /// Effective top edge: explicit `top`, else `outer`, else spaceman's default 0.
     var resolvedTop: Double { top ?? outer ?? 0 }
@@ -24,7 +28,8 @@ enum SpacemanGapsReader {
         return SpacemanGaps(
             inner: number(gaps?["inner"]),
             outer: number(gaps?["outer"]),
-            top: number(gaps?["top"])
+            top: number(gaps?["top"]),
+            workspaceOrder: order(root["settings"]?["workspace_order"])
         )
     }
 
@@ -44,6 +49,17 @@ enum SpacemanGapsReader {
             key: "\(top)/\(height)",
             text: "spaceman gaps.top \(top) < bar \(height)"
         )
+    }
+
+    private static func order(_ value: TOMLValue?) -> [WorkspaceID] {
+        guard case .array(let items)? = value?.kind else { return [] }
+        return items.compactMap { item in
+            switch item.kind {
+            case .integer(let number): return String(number)
+            case .string(let letter): return letter
+            default: return nil
+            }
+        }
     }
 
     private static func number(_ value: TOMLValue?) -> Double? {

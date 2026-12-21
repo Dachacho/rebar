@@ -85,3 +85,12 @@ struct BenchTests {
         #expect(BuildVersion.line.hasPrefix("rebar "))
     }
 }
+
+@Test func loginItemUsesTheHomebrewLinkThatSurvivesUpgrades() {
+    let cellar = "/opt/homebrew/Cellar/rebar/0.2.0/bin/rebar"
+    let link = "/opt/homebrew/opt/rebar/bin/rebar"
+    #expect(ServiceCommand.stablePath(cellar, exists: { $0 == link }) == link)
+    #expect(ServiceCommand.stablePath(cellar, exists: { _ in false }) == cellar)
+    #expect(ServiceCommand.stablePath("/Users/me/rebar/.build/release/rebar", exists: { _ in true })
+        == "/Users/me/rebar/.build/release/rebar")
+}

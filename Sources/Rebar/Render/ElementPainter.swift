@@ -61,7 +61,7 @@ struct ElementPainter {
                 guard pixels.isFinite, pixels > 0 else { break }
                 let pixelSize = max(1, Int(pixels.rounded(.up)))
                 if let image = icons.appIcon(pid: pid, pixelSize: pixelSize) {
-                    drawImage(image, x: item.contentX, size: size, centerY: centerY, in: context)
+                    drawImage(image, x: item.contentX, size: size, centerY: centerY, alpha: item.element.opacity, in: context)
                 }
             case .dot(size: let size, color: let color):
                 context.setFillColor(makeSlotCGColor(color.resolve(appearance)))
@@ -107,13 +107,14 @@ struct ElementPainter {
         context.strokePath()
     }
 
-    private func drawImage(_ image: CGImage, x: Double, size: Double, centerY: Double, in context: CGContext) {
+    private func drawImage(_ image: CGImage, x: Double, size: Double, centerY: Double, alpha: Double = 1, in context: CGContext) {
         guard size > 0 else { return }
         let s = max(scale, 1)
         let alignedX = (x * s).rounded() / s
         let alignedY = ((centerY - size / 2) * s).rounded() / s
         context.saveGState()
         context.interpolationQuality = .high
+        context.setAlpha(alpha)
         context.draw(image, in: CGRect(x: alignedX, y: alignedY, width: size, height: size))
         context.restoreGState()
     }

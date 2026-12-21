@@ -27,7 +27,7 @@ enum ServiceCommand {
 
     static func install() -> Int32 {
         let plistURL = RebarPaths.launchAgentURL
-        let executable = currentExecutablePath()
+        let executable = stablePath(currentExecutablePath())
         guard writePlist(to: plistURL, executable: executable) else { return 1 }
         CLIOutput.out("plist: \(plistURL.path)")
 
@@ -105,6 +105,20 @@ enum ServiceCommand {
             CLIOutput.err("cannot write \(url.path): \(error.localizedDescription)")
             return false
         }
+    }
+
+    /// Homebrew installs into `<prefix>/Cellar/rebar/<version>/` and deletes old versions on
+    /// upgrade, so the login item has to use the `<prefix>/opt/rebar` link instead.
+    static func stablePath(
+        _ executable: String,
+        exists: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    ) -> String {
+        let parts = executable.components(separatedBy: "/Cellar/")
+        guard parts.count == 2 else { return executable }
+        let inner = parts[1].split(separator: "/")
+        guard inner.count > 2 else { return executable }
+        let linked = ([parts[0], "opt", String(inner[0])] + inner.dropFirst(2).map(String.init)).joined(separator: "/")
+        return exists(linked) ? linked : executable
     }
 
     /// Absolute path of this rebar binary, used for the LaunchAgent's ProgramArguments[0].

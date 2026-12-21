@@ -79,7 +79,10 @@ enum ClickActionResolver {
         case "separator": return config.modules.separator.common
         case "spacer": return config.modules.spacer.common
         case "settings": return config.modules.settings.common
-        default: return nil
+        case "focus": return config.modules.focus.common
+        default:
+            guard module.hasPrefix("custom.") else { return nil }
+            return config.modules.custom[String(module.dropFirst("custom.".count))]?.common
         }
     }
 }

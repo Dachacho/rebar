@@ -73,7 +73,7 @@ final class SettingsModulesPage: SettingsPage {
                 SettingsRow("Show", control: b.choice(m + ["show"], [("occupied", "In use"), ("all", "All")], segmented: true)),
                 SettingsRow("Always show", description: "Even when empty", control: b.list(m + ["pinned"], placeholder: "1, 2, 3")),
                 SettingsRow("App icons", control: b.choice(
-                    m + ["app_icons"], [("active", "Active"), ("all", "All"), ("none", "None")], segmented: true
+                    m + ["app_icons"], [("all", "All"), ("active", "Active"), ("none", "None")], segmented: true
                 )),
                 SettingsRow("Most app icons", control: b.number(m + ["max_icons"], min: 0, max: 12)),
                 SettingsRow("Label", control: b.choice(m + ["label"], [("id", "Number"), ("none", "None")], segmented: true)),

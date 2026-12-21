@@ -1,5 +1,5 @@
 class Rebar < Formula
-  desc "Tiny native macOS status bar for spaceman"
+  desc "Native status bar that maps your spaceman workspaces"
   homepage "https://github.com/Dachacho/rebar"
   # TODO(release): replace the placeholder sha256 with the v0.1.0 tarball hash
   # once the repository is public and the tag is pushed (milestone 14).
@@ -8,7 +8,7 @@ class Rebar < Formula
   license "MIT"
   head "https://github.com/Dachacho/rebar.git", branch: "main"
 
-  depends_on :macos
+  depends_on macos: :sonoma
 
   def install
     system "swift", "build", "-c", "release", "--disable-sandbox"
@@ -25,6 +25,6 @@ class Rebar < Formula
   end
 
   test do
-    assert_match "rebar", shell_output("#{bin}/rebar --version")
+    assert_match version.to_s, shell_output("#{bin}/rebar --version")
   end
 end

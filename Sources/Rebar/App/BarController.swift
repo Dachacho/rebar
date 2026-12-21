@@ -254,7 +254,7 @@ final class BarController {
             }
             renderer.update(display: display, sections: sections, errorBadge: errorBadge)
         }
-        popupHost.configure(resolved: store.resolved, appearance: appearance)
+        popupHost.configure(resolved: store.resolved, appearance: appearance, privacy: state.privacyMode)
         if let openModule = popupHost.openModule, !visibleModules.contains(openModule) {
             popupHost.close()
         }
@@ -273,16 +273,17 @@ final class BarController {
 
     private func applySpacemanGaps(_ gaps: SpacemanGaps?) {
         let now = Date()
+        let order = gaps?.workspaceOrder ?? []
+        let orderChanged = order != state.workspaceOrder
+        state.workspaceOrder = order
         let changed = badges.updateGaps(
             gaps,
             barHeight: store.resolved.bar.height,
             spacemanAvailable: state.workspace.available,
             now: now
         )
-        if changed {
-            renderAll()
-            ticker.wake()
-        }
+        if changed || orderChanged { renderAll() }
+        if changed { ticker.wake() }
     }
 
     private func refreshGapWarning(now: Date = Date()) {

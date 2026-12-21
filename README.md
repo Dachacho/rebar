@@ -1,30 +1,23 @@
-# rebar
+# rebar for Spaceman
 
-A tiny native macOS status bar built to sit on top of [spaceman](https://github.com/anomalyco/spaceman).
-One process, one TOML file, and a hard budget of **≤ 20 MB** with every module on and two displays.
+![Switching workspaces: the numbers stay put and only the highlight moves](docs/media/workspaces.gif)
 
-rebar is AppKit + Core Animation + CoreText, written in Swift 6 with no third-party dependencies.
-It has no network access, no telemetry and no helper processes: workspace state, media, power and
-system stats are read in-process. The default look follows Anomaly's design laws — a quiet neutral
-bar, one sparse accent, calibrated status inks and 4 pt geometry — with a native `system` theme
-one line away.
+A native macOS bar that shows where every app lives in
+[spaceman](https://github.com/anomalyco/spaceman), so you know where you are going before you switch.
 
-## Screenshots and GIFs
+- **A map, not a list.** Every occupied workspace shows its app, and no number moves when you switch.
+- **Tiny.** One process, one TOML file, a hard budget of 20 MB with every module on.
+- **Private.** No network access, no telemetry, no helper processes, no third-party code.
 
-Demo GIFs are planned for the v0.1.0 reveal: workspace switching with the capsule glide, a popup,
-and a live config edit. Capture instructions live in [docs/media/README.md](docs/media/README.md).
-
-<!-- Uncomment each line after the corresponding GIF is saved under docs/media/:
-![Workspace switching with the capsule glide](docs/media/workspace-glide.gif)
-![A popup open under the bar](docs/media/popup.gif)
-![Live config editing](docs/media/live-config.gif)
--->
+Written in Swift 6 with AppKit, Core Animation and CoreText. Not related to the Erlang build tool
+of the same name, and not an official spaceman project.
 
 ## What it does
 
 - **Spaceman workspaces** from `control.sock` and `workspace-state.json` (file fast path, no polling
-  process). Occupied workspaces plus the active one, app icons on the active capsule, floating and
-  paused state, and a neutral danger badge for config or spaceman errors.
+  process). Every occupied workspace with its app icon, so you see where an app is before you
+  switch; targets never move. Spaceman's own workspace order, paused state,
+  and a neutral danger badge for config or spaceman errors.
 - **Modules:** `workspaces`, `front_app`, `now_playing`, `clock`, `cpu`, `ram`, `battery`, `wifi`,
   `focus`, `custom.<id>`, `separator`, `spacer` and `settings`. Empty modules hide
   themselves; no battery or nothing playing just disappears.
@@ -50,7 +43,6 @@ and a live config edit. Capture instructions live in [docs/media/README.md](docs
 - Swift 6 toolchain (Xcode 16 or command-line tools) to build from source.
 - [spaceman](https://github.com/anomalyco/spaceman) for workspace state. rebar still runs without
   it (the workspaces module shows one faint dot and reconnects when spaceman appears).
-- System Settings → Control Center → *Automatically hide and show the menu bar* → **Always**.
 - In spaceman's `config.toml`, leave room for the bar:
 
   ```toml
@@ -64,7 +56,7 @@ and a live config edit. Capture instructions live in [docs/media/README.md](docs
 
 ### Homebrew (tap)
 
-Once the tap is published, install the formula built from source:
+Not published yet. Once it is:
 
 ```sh
 brew install Dachacho/tap/rebar
@@ -95,12 +87,18 @@ rebar service uninstall  # stop and remove the LaunchAgent
 
 ### First run
 
-1. Set the menu bar to always hide (above) and set spaceman `gaps.top = 32`.
-2. Optional: create `~/.config/rebar/config.toml` (or run `rebar init` on v0.1 to write a fully
-   commented default; rebar works with no file at all).
-3. `rebar service install`, then `rebar doctor` to check config, spaceman, gaps, menu bar and
-   memory.
-4. Stop SketchyBar if you are replacing it: `brew services stop sketchybar`.
+1. **Look first:** `rebar snapshot --out ~/Desktop` draws your bar to a picture and changes nothing.
+2. **Make room:** set spaceman's `gaps.top = 32` (above), and System Settings → Control Center →
+   *Automatically hide and show the menu bar* → **Always**. Apple's menus still appear when you
+   move the pointer to the top edge.
+3. **Start it:** `rebar service install`, then `rebar doctor` to check the setup.
+4. Optional: `rebar init` writes a fully commented config. rebar works with no file at all.
+5. Stop SketchyBar if you are replacing it: `brew services stop sketchybar`.
+
+### Going back
+
+`rebar service uninstall`, set *Automatically hide and show the menu bar* to **Never**, and restore
+your old `gaps.top`. rebar never edits spaceman's config or your system settings.
 
 ## Config tour
 
@@ -143,8 +141,8 @@ right  = ["front_app", "cpu", "ram", "focus", "wifi", "battery", "clock", "setti
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
 pinned    = []            # always shown even if empty, e.g. ["1", "2"]
-app_icons = "active"      # active | all | none
-max_icons = 3
+app_icons = "all"         # all | active | none
+max_icons = 1             # most app icons per workspace
 label     = "id"          # id | none
 click     = "switch"      # none | switch
 scroll    = true          # wheel → next/prev
@@ -241,7 +239,7 @@ Built-in Retina Display). Measured on the integrated v0.1.0 tree with the defaul
 **Commands used:** run from the repository root:
 
 ```sh
-scripts/check                 # release build, 294 tests, SPEC §6.1 config check, 60 s bench
+scripts/check                 # release build, 300 tests, SPEC §6.1 config check, 60 s bench
 rebar bench 60
 rebar bench --spawns 10
 rebar bench --settings 5

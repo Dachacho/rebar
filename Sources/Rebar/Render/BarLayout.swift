@@ -153,7 +153,7 @@ enum BarLayout {
     ) -> [LaidOutPill] {
         let badgeModel = errorBadge.map { errorBadgeModel(text: $0, resolved: resolved) }
         let fitted = OverflowLayout.resolve(
-            sections: sections, badgeModel: badgeModel, bar: bar, pill: pill,
+            sections: sections, badgeModel: badgeModel, bar: bar, pill: pill, resolved: resolved,
             geometry: geometry, text: text
         )
         let leftModels = fitted.left.filter { !$0.elements.isEmpty }
