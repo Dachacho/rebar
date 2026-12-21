@@ -6,7 +6,7 @@ import Foundation
 final class BarController {
     let store: ConfigStore
     let provider: SpacemanProvider
-    private let renderer: BarRenderer
+    let renderer: BarRenderer
     private let fullscreenMonitor: FullscreenMonitor
     private let appSource = AppSource()
     private let mediaSource: MediaSource
@@ -18,6 +18,7 @@ final class BarController {
     let keyboardSource = KeyboardSource()
     var controlServer: ControlSocketServer?
     private let badges = SpacemanBadges()
+    let popupHost = PopupHost()
 
     var state = BarState()
     var privacy = PrivacyState()
@@ -126,6 +127,7 @@ final class BarController {
         workspaceRefreshTask = nil
         workspaceRefreshInFlight = false
         workspaceRefreshPending = false
+        popupHost.close()
         fullscreenMonitor.stop()
         appSource.stop()
         mediaSource.stop()
@@ -215,7 +217,7 @@ final class BarController {
 
     // MARK: - Rendering
 
-    private func resolvedAppearance() -> ColorAppearance {
+    func resolvedAppearance() -> ColorAppearance {
         if store.resolved.theme.styleOverrides?.forceDark == true { return .dark }
         if let forced = Snapshot.request?.appearance { return forced }
         switch store.config.appearance {
@@ -237,6 +239,7 @@ final class BarController {
         let errorBadge = store.error.map(Self.badgeText(for:)) ?? badges.gapWarningText
         var renderState = state
         renderState.workspace.lastError = badges.errorMessage
+        var visibleModules = Set<String>()
         for display in displays {
             let context = ModuleContext(
                 config: store.config,
@@ -248,7 +251,14 @@ final class BarController {
                 hoveredModules: hoveredModulesByDisplay[display.uuid] ?? []
             )
             let sections = SectionBuilder.build(layout: store.config.layout, context: context)
+            for pill in sections.left + sections.center + sections.right {
+                visibleModules.formUnion(pill.modules)
+            }
             renderer.update(display: display, sections: sections, errorBadge: errorBadge)
+        }
+        popupHost.configure(resolved: store.resolved, appearance: appearance)
+        if let openModule = popupHost.openModule, !visibleModules.contains(openModule) {
+            popupHost.close()
         }
     }
 
@@ -293,6 +303,7 @@ final class BarController {
     /// Re-enumerates screens after a wake or display change. Invalidating the applied
     /// snapshot forces `renderer.apply` once so newly created panels get the config.
     private func resyncDisplays() {
+        popupHost.close()
         displays = renderer.syncDisplays()
         fullscreenMonitor.refresh()
         lastAppliedResolved = nil
@@ -312,6 +323,7 @@ final class BarController {
         next = min(next, refreshRSSIIfDue(now: now))
         next = min(next, fullscreenMonitor.due(now: now))
         next = min(next, expireBadgesIfDue(now: now))
+        next = min(next, popupHost.tick(now: now))
         return next
     }
 
@@ -418,6 +430,7 @@ final class BarController {
     }
 
     private func screensDidSleep() {
+        popupHost.close()
         ticker.stop()
         fullscreenMonitor.stop()
         renderer.setHidden(true)

@@ -11,10 +11,12 @@ enum BatteryModule: BarModuleRenderer {
         var style = ModuleSupport.style(common: cfg.common, ctx: context, muted: true)
         let value = String(Int(battery.percent.rounded()))
         let label = ModuleSupport.fill(cfg.format, ["percent": value])
+        let critical = !battery.isCharging && battery.percent < cfg.criticalThreshold
         let low = !battery.isCharging && battery.percent < cfg.lowThreshold
-        let textColor = low ? context.tokens.warning : style.textColor
-        // Low battery is one state: warning ink on the icon and the number together.
-        if low { style.iconColor = context.tokens.warning }
+        let textColor = critical ? context.tokens.danger : (low ? context.tokens.warning : style.textColor)
+        // Low battery is one state: semantic ink on the icon and the number together.
+        if critical { style.iconColor = context.tokens.danger }
+        else if low { style.iconColor = context.tokens.warning }
 
         var elements: [RenderElement] = []
         if let icon = ModuleSupport.icon(common: cfg.common, defaultSymbol: symbol(for: battery), style: style) {

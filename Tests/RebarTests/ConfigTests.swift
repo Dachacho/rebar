@@ -63,8 +63,9 @@ interval = 10
 format   = "RAM {value}%"
 interval = 10
 [modules.battery]
-format        = "{percent}%"
-low_threshold = 20        # below this → warning color
+format             = "{percent}%"
+low_threshold      = 20   # below this → warning color
+critical_threshold = 10   # below this → danger color
 [modules.wifi]
 show = "icon"             # icon | icon+label   (label = "online"/"offline")
 

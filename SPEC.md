@@ -77,6 +77,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 48 | Spaceman-native details (2026-12-21) | Floating focused windows are matched from `debug.focused` against `workspace-state.json` `floating` (`[(PhysicalWindowId, WorkspaceId)]`, spaceman v0.3.11 `src/workspace/state.rs:63-92`, `src/model.rs:11-15`); if `focused` is absent (older replies) every workspace with a float shows the indicator. The workspaces error dot reads `status.last_error` (`src/app/app_loop/controls.rs:56-70`; failed window ops since PR #695, `src/app/app_loop/status_text.rs:100-119`), shows the message in a small hover tooltip until spaceman clears it or 30 s, and clears on the shared ticker (no faster polling). `gaps.top` (read-only from spaceman config, `top` else `outer` else 0) below bar height shows the far-right error badge once per (gap, height) for 30 s. |
 | 49 | Rules and privacy implementation (2026-12-21) | `[[rules]]` entries evaluate in order per display on the events their keys already have: power (`battery`/`ac` from IOKit power source), display (`builtin`/`external` from `CGDisplayIsBuiltin`), front app bundle id, and `privacy = true|false`; every key in `when` must match. Later matching rules override earlier `hide`/`show` for the same module. Names validate against built-in modules and `custom.<id>`. Hidden modules are removed before layout (`SectionBuilder`), so remaining pills keep layout order, section alignment, and gaps; a fully hidden group pill disappears. Privacy mode is manual only (decision 43). `rebar privacy on|off|toggle` sends `privacy <action>` over the owner-only `0600` Unix socket `~/Library/Caches/rebar/rebar.sock` (`ok\n<on|off>` / `error\n<message>`, same shape as spaceman's socket), and the right-click menu carries a Privacy mode checkbox. Privacy hides `now_playing`, the `front_app` name (icon stays), workspace app icons, and `[modules.custom.<id>]` with `private = true`; a faint `eye.slash` (`text_faint`) at the start of the right section marks the mode. |
 | 50 | Interaction implementation (2026-12-21) | A transparent non-activating interaction panel covers each bar minus a top 1 pt pass-through strip (verified fallback, SPEC §14.3) and forwards clicks/scroll/hover; the drawing panel ignores mouse events. Workspace chips carry a marker; the active capsule is a separate layer behind pill layers that glides 0.18 s ease-out (0.2, 0, 0, 1), jumping when the row changes. Hover/pressed highlight layers use `pill_bg`/`pill_bg_selected`. `on_click` resolves to `default | none | open <target>` (NSWorkspace, never a shell), with defaults per §14.1; built-in `settings` module (`slider.horizontal.3`, `text_faint`, hover `text`) posts the open-settings notification. Menu reveal detection uses `Window Server` layer >= 20 full-width top-edge windows via `CGWindowListCopyWindowInfo`; that display's content fades 0.15 s (instant under Reduce Motion). |
+| 51 | Popup implementation (2026-12-21) | One `PopupHost` owns a single borderless non-activating `NSPanel` created on open and released on close; anchor and shadow geometry follow §14.5 (`PopupGeometry` centers on the clicked pill, clamps 8 pt inside its screen, 6 pt below the bar). Live data refreshes every 2 s only while open through the shared ticker. Calendar, CPU (load/thermal/top processes via in-process libproc), RAM (host_stats64/swapusage/rusage) and battery (IOPS + AppleSmartBattery) documents are pure `PopupModel` builders; Activity Monitor opens with `NSWorkspace`. Shared ticker duty keeps the open popup fresh; it closes on outside click, Escape, display change, and when its module disappears. |
 
 ## 4. Architecture
 
@@ -212,6 +213,7 @@ icon      = "music.note"
 [modules.clock]
 format = "%H:%M"          # strftime, drawn in `text`
 date   = "%a %d"          # strftime, drawn first in `text_muted`; "" hides it; icon = "calendar" adds an icon
+first_weekday = "locale"  # locale (system) | monday | sunday | tuesday | wednesday | thursday | friday | saturday
 
 [modules.cpu]
 format   = "CPU {value}%"
@@ -222,8 +224,9 @@ format   = "RAM {value}%"
 interval = 10
 
 [modules.battery]
-format        = "{percent}%"
-low_threshold = 20        # below this → warning color
+format             = "{percent}%"
+low_threshold      = 20   # below this → warning color
+critical_threshold = 10   # below this → danger color
 
 [modules.wifi]
 show = "icon"             # icon | icon+label   (label = "online"/"offline")

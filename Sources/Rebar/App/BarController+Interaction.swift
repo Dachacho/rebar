@@ -5,16 +5,16 @@ import Foundation
 @MainActor
 extension BarController {
     func handleClick(display: DisplayInfo, region: BarHitRegion) {
+        if region.action != .popup { popupHost.close() }
         switch region.action {
         case .none:
-            break
+            popupHost.close()
         case .switchWorkspace:
             guard let id = region.workspaceID else { return }
             let provider = self.provider
             Task { await provider.switchTo(id) }
         case .popup:
-            // The popup host arrives in milestone 9 (§14.5).
-            break
+            handlePopupClick(display: display, region: region)
         case .openSettingsWindow:
             openSettings()
         case .open(let target):

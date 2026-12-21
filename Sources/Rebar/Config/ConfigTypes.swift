@@ -57,6 +57,12 @@ enum OnClickAction: Sendable, Equatable {
     case none
     case open(String)
 
+    static var `default`: OnClickAction { .defaultAction }
+
+    static func parse(_ raw: String) -> OnClickAction? {
+        OnClickAction(rawValue: raw)
+    }
+
     init?(rawValue raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed == "default" {
@@ -79,6 +85,22 @@ enum OnClickAction: Sendable, Equatable {
         case .open(let target): "open \(target)"
         }
     }
+
+    var tomlValue: String { rawValue }
+}
+
+typealias ModuleClickAction = OnClickAction
+
+/// First column of the clock popup's month grid. `locale` follows the system calendar.
+enum FirstWeekday: String, Sendable, Equatable, CaseIterable {
+    case locale
+    case sunday
+    case monday
+    case tuesday
+    case wednesday
+    case thursday
+    case friday
+    case saturday
 }
 
 // MARK: - Rules (SPEC §14.8)
@@ -197,6 +219,8 @@ struct ClockConfig: Sendable, Equatable {
     var format: String = ConfigSchema.defaultString("modules.clock.format")
     /// Drawn before `format` in `text_muted`; empty hides it.
     var date: String = ConfigSchema.defaultString("modules.clock.date")
+    /// First column of the popup's month grid; `.locale` follows the system calendar.
+    var firstWeekday: FirstWeekday = ConfigSchema.defaultEnum("modules.clock.first_weekday")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
@@ -215,6 +239,8 @@ struct RamConfig: Sendable, Equatable {
 struct BatteryConfig: Sendable, Equatable {
     var format: String = ConfigSchema.defaultString("modules.battery.format")
     var lowThreshold: Double = ConfigSchema.defaultDouble("modules.battery.low_threshold")
+    /// Below this (and not charging) battery ink turns `danger`.
+    var criticalThreshold: Double = ConfigSchema.defaultDouble("modules.battery.critical_threshold")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 

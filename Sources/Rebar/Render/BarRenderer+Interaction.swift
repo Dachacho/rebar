@@ -75,6 +75,26 @@ extension BarRenderer {
         onScroll?(entry.info, event.scrollingDeltaY, event.isDirectionInvertedFromDevice, event.timestamp)
     }
 
+    func pillHit(display: DisplayInfo, region: BarHitRegion, module: String) -> BarPillHit? {
+        guard let entry = entries[display.uuid], let resolved else { return nil }
+        let barRect = entry.panel.frame
+        let local = region.rect
+        let moduleRect = CGRect(
+            x: barRect.minX + local.minX,
+            y: barRect.minY + local.minY,
+            width: local.width,
+            height: local.height
+        )
+        return BarPillHit(
+            displayUUID: display.uuid,
+            module: module,
+            moduleRect: moduleRect,
+            barRect: barRect,
+            screenFrame: entry.screen.frame,
+            scale: Double(entry.screen.backingScaleFactor)
+        )
+    }
+
     private func isInteractive(_ entry: PanelEntry) -> Bool {
         !hiddenDisplays.contains(entry.uuid) && !menuRevealedDisplays.contains(entry.uuid)
     }

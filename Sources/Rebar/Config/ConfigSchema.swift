@@ -253,6 +253,8 @@ enum ConfigSchema {
                     doc: "strftime time format, drawn in `text`"),
                 string("modules.clock.date", .module(name), \Config.modules.clock.date, default: "%a %d",
                     doc: "strftime date drawn first in `text_muted`; \"\" hides it; icon = \"calendar\" adds an icon"),
+                enumeration("modules.clock.first_weekday", .module(name), \Config.modules.clock.firstWeekday, default: .locale,
+                    doc: "first weekday of the popup month grid: locale | sunday | monday | ... | saturday"),
             ]
         case "cpu":
             return [
@@ -274,6 +276,8 @@ enum ConfigSchema {
                     doc: "battery line format: {percent}"),
                 double("modules.battery.low_threshold", .module(name), \Config.modules.battery.lowThreshold, default: 20,
                     range: .percentage, doc: "below this percent -> warning color"),
+                double("modules.battery.critical_threshold", .module(name), \Config.modules.battery.criticalThreshold, default: 10,
+                    range: .percentage, doc: "below this percent -> danger color"),
             ]
         case "wifi":
             return [
