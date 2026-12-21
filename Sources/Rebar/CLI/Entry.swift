@@ -36,6 +36,8 @@ struct RebarMain {
             status = Snapshot.run(rest)
         case "service":
             status = ServiceCommand.run(rest)
+        case "settings":
+            status = SettingsCommand.run(rest)
         case "set":
             status = await ControlCommands.runSet(rest)
         case "get":

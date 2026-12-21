@@ -13,6 +13,10 @@ extension ConfigDecoder {
         for item in items {
             let table = try tableValue(item, "rules")
             try rejectUnknown(table, allowed: Self.ruleKeys, context: "rules", fallback: item.position)
+            var hide: [String] = []
+            if let v = table.entries["hide"] { hide = try ruleModuleNames(v, key: "rules.hide") }
+            var show: [String] = []
+            if let v = table.entries["show"] { show = try ruleModuleNames(v, key: "rules.show") }
             guard let whenValue = table.entries["when"] else {
                 throw fail("rules entry requires 'when'", item.position)
             }
@@ -35,10 +39,6 @@ extension ConfigDecoder {
             if let v = whenTable.entries["privacy"] {
                 condition.privacy = try bool(v, "rules.when.privacy")
             }
-            var hide: [String] = []
-            if let v = table.entries["hide"] { hide = try ruleModuleNames(v, key: "rules.hide") }
-            var show: [String] = []
-            if let v = table.entries["show"] { show = try ruleModuleNames(v, key: "rules.show") }
             rules.append(Rule(when: condition, hide: hide, show: show))
         }
         return rules

@@ -12,7 +12,7 @@ enum ConfigSchema {
     )
 
     /// Table keys at the config root (their contents are leaf keys in other sections).
-    static let rootTableNames: Set<String> = ["bar", "pill", "layout", "modules", "rules", "themes"]
+    static let rootTableNames: Set<String> = ["bar", "pill", "layout", "modules", "rules", "privacy", "themes"]
 
     /// Built-in theme names; any other name must be declared under `[themes.<name>]`.
     static let builtInThemes: [String] = ["system", "opencode", "carbonfox"]
@@ -250,7 +250,7 @@ enum ConfigSchema {
         case "clock":
             return [
                 string("modules.clock.format", .module(name), \Config.modules.clock.format, default: "%H:%M",
-                    doc: "strftime time format, drawn in `text`"),
+                    doc: "Clock and date in strftime format."),
                 string("modules.clock.date", .module(name), \Config.modules.clock.date, default: "%a %d",
                     doc: "strftime date drawn first in `text_muted`; \"\" hides it; icon = \"calendar\" adds an icon"),
                 enumeration("modules.clock.first_weekday", .module(name), \Config.modules.clock.firstWeekday, default: .locale,

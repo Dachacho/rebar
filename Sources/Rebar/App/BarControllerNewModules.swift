@@ -81,6 +81,12 @@ extension BarController {
         case .privacy(let action):
             let on = applyPrivacy(action)
             return .ok(on ? "on" : "off")
+        case .settings:
+            showSettings()
+            return .ok()
+        case .settingsClose:
+            closeSettings()
+            return .ok()
         }
     }
 }

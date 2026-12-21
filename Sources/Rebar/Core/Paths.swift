@@ -84,5 +84,6 @@ enum Log {
     static let render = Logger(subsystem: "com.rebar", category: "render")
     static let sources = Logger(subsystem: "com.rebar", category: "sources")
     static let cli = Logger(subsystem: "com.rebar", category: "cli")
+    static let settings = Logger(subsystem: "com.rebar", category: "settings")
     static let control = Logger(subsystem: "com.rebar", category: "control")
 }

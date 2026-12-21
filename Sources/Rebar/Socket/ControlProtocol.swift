@@ -15,6 +15,8 @@ enum ControlRequest: Sendable, Equatable {
     case get(id: String)
     case set(id: String, patch: CustomValuePatch)
     case privacy(PrivacyAction)
+    case settings
+    case settingsClose
 
     /// Parses a request line, returning nil for malformed input (compatibility helper).
     static func parse(_ rawLine: String) -> ControlRequest? {
@@ -86,6 +88,10 @@ enum ControlProtocol {
             return "set \(id) \(json)\n"
         case .privacy(let action):
             return "privacy \(action.rawValue)\n"
+        case .settings:
+            return "settings\n"
+        case .settingsClose:
+            return "settings close\n"
         }
     }
 
@@ -111,6 +117,10 @@ enum ControlProtocol {
                 throw ControlProtocolError.message("usage: privacy on|off|toggle")
             }
             return .privacy(action)
+        case "settings":
+            if parts.count == 2, parts[1] == "close" { return .settingsClose }
+            guard parts.count == 1 else { throw ControlProtocolError.message("unknown request '\(line)'") }
+            return .settings
         default:
             throw ControlProtocolError.message("unknown request '\(operation)'")
         }

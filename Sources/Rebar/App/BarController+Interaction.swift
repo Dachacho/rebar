@@ -49,7 +49,7 @@ extension BarController {
     }
 
     func openSettings() {
-        RebarActions.postOpenSettings()
+        showSettings()
     }
 
     func togglePrivacyMode() {

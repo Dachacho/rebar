@@ -44,6 +44,9 @@ enum BenchCommand {
     }
 
     static func run(_ arguments: [String]) -> Int32 {
+        if arguments.first == "--settings" {
+            return SettingsBenchCommand.run(Array(arguments.dropFirst()))
+        }
         var checksSpawns = false
         var seconds: Int?
         for argument in arguments {

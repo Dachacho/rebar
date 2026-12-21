@@ -90,7 +90,7 @@ import Testing
             guard id == "git" else { return .error("unknown custom module '\(id)'") }
             let fields = [patch.text, patch.icon, patch.hidden.map(String.init)].compactMap { $0 }.joined(separator: ",")
             return .ok("set \(id) \(fields)")
-        case .privacy:
+        case .privacy, .settings, .settingsClose:
             return .error("read only")
         }
     }
@@ -164,13 +164,13 @@ import Testing
     #expect(server.start { request in
         switch request {
         case .get(let id): return .ok("first \(id)")
-        case .set, .privacy: return .error("read only")
+        case .set, .privacy, .settings, .settingsClose: return .error("read only")
         }
     })
     #expect(server.start { request in
         switch request {
         case .get(let id): return .ok("second \(id)")
-        case .set, .privacy: return .error("read only")
+        case .set, .privacy, .settings, .settingsClose: return .error("read only")
         }
     })
 
