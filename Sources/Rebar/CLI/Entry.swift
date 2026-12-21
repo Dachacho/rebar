@@ -22,6 +22,8 @@ struct RebarMain {
             status = 0
         case "config":
             status = ConfigCommand.run(rest)
+        case "init":
+            status = InitCommand.run(rest)
         case "reload":
             status = ReloadCommand.run(rest)
         case "doctor":

@@ -71,6 +71,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 42 | Focus source (2026-12-21) | The only reliable source is `~/Library/DoNotDisturb/DB/Assertions.json` + `ModeConfigurations.json`, which requires Full Disk Access (TCC-protected; EPERM without it). `INFocusStatusCenter` is not permission-free (Focus Status prompt + Communication Notifications entitlement; unauthorized it silently returns `isFocused = false`), and private `DoNotDisturb.framework` XPC fails with a BSServiceConnection error without Control Center's entitlement. `focus` is off by default (opt-in only with Full Disk Access); `doctor` explains the grant and disabled state. |
 | 43 | Privacy auto removed (2026-12-21) | No reliable in-process, permission-free public signal exists for another app's screen sharing/recording (AppKit/CoreGraphics/ScreenCaptureKit have no capture-state query; `CGDisplayIsCaptured` is legacy `CGDisplayCapture` only; `CGPreflightScreenCaptureAccess` reports only rebar's own grant; private SkyLight watcher symbols are undocumented and not used). `privacy.auto` is removed; privacy mode ships with the manual toggle only. |
 | 44 | Spaceman error source (2026-12-21) | Read `last_error` (string or `null`) from the existing `status` reply JSON (`ok\n{...}\n`, spaceman v0.3.11 `src/app/app_loop/controls.rs:56-70`, field line 67; wire format `src/control.rs:128-156, 215-237`). Failed window operations are not `error\n` replies: they arrive as `last_error` strings `"<n> window operation failed"` / `"<n> window operations failed"` (`src/app.rs:116-133`), set on partial worker failure (`src/app/app_loop/status_text.rs:100-113`) and cleared by the next clean cycle (`:112-114`) or when tiling stops (`src/app/app_loop.rs:615-616`). `last_error` is a general agent error string; the badge uses the existing refresh signals and a 30 s TTL. |
+| 45 | Config schema (2026-12-21) | `ConfigSchema.keys` is the single table for every key: path, type, default, range/enum, doc and typed get/set. Defaults in the typed config structs read it; validation, unknown-key rejection, serialization, `rebar init` and future settings forms read it. `rebar init` renders the defaults with schema docs plus commented references for unset common keys and theme tokens. `--force` overwrites an existing `config.toml.bak`. |
 
 ## 4. Architecture
 
@@ -291,6 +292,7 @@ The same binary runs the bar and the commands.
 ```
 rebar                     run the bar (what the login item starts)
 rebar config path|show|check [path]
+rebar init [--force]      write a fully commented default config (--force backs up to config.toml.bak)
 rebar reload              force config reload
 rebar doctor              checks: spaceman running? socket reachable? gaps.top ≥ bar height?
                           menu bar auto-hide on? config valid? current memory footprint

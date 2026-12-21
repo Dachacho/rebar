@@ -50,6 +50,7 @@ enum CLIUsage {
       rebar config path                  print the config file path
       rebar config show                  print the effective config as TOML
       rebar config check [path]          validate a config file (default: the active config)
+      rebar init [--force]               write a fully commented default config
       rebar reload                       ask the running bar to reload its config
       rebar doctor                       check config, spaceman, gaps.top, menu bar auto-hide, memory
       rebar service install|uninstall|status

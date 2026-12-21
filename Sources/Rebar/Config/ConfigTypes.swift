@@ -54,25 +54,25 @@ enum WifiShow: String, Sendable, Equatable, CaseIterable {
 // MARK: - Bar / pill / layout
 
 struct BarConfig: Sendable, Equatable {
-    var height: Double = 28
-    var displays: BarDisplays = .all
-    var style: BarStyle = .solid
-    var padding: Double = 16
-    var gap: Double = 16
-    var notch: NotchMode = .avoid
-    var font: String = "system"
-    var fontSize: Double = 13
-    var fontWeight: FontWeight = .regular
-    var iconSize: Double = 16
+    var height: Double = ConfigSchema.defaultDouble("bar.height")
+    var displays: BarDisplays = ConfigSchema.defaultEnum("bar.displays")
+    var style: BarStyle = ConfigSchema.defaultEnum("bar.style")
+    var padding: Double = ConfigSchema.defaultDouble("bar.padding")
+    var gap: Double = ConfigSchema.defaultDouble("bar.gap")
+    var notch: NotchMode = ConfigSchema.defaultEnum("bar.notch")
+    var font: String = ConfigSchema.defaultString("bar.font")
+    var fontSize: Double = ConfigSchema.defaultDouble("bar.font_size")
+    var fontWeight: FontWeight = ConfigSchema.defaultEnum("bar.font_weight")
+    var iconSize: Double = ConfigSchema.defaultDouble("bar.icon_size")
     /// System blur behind a `solid` bar, like the macOS menu bar.
-    var blur: Bool = true
+    var blur: Bool = ConfigSchema.defaultBool("bar.blur")
 }
 
 struct PillConfig: Sendable, Equatable {
-    var height: Double = 22
-    var radius: Double = 6
-    var paddingX: Double = 0
-    var border: Bool = false
+    var height: Double = ConfigSchema.defaultDouble("pill.height")
+    var radius: Double = ConfigSchema.defaultDouble("pill.radius")
+    var paddingX: Double = ConfigSchema.defaultDouble("pill.padding_x")
+    var border: Bool = ConfigSchema.defaultBool("pill.border")
 }
 
 enum LayoutSlot: Sendable, Equatable {
@@ -88,13 +88,9 @@ enum LayoutSlot: Sendable, Equatable {
 }
 
 struct LayoutConfig: Sendable, Equatable {
-    var left: [LayoutSlot] = [
-        .module("workspaces"), .module("now_playing"),
-    ]
-    var center: [LayoutSlot] = []
-    var right: [LayoutSlot] = [
-        .module("front_app"), .module("cpu"), .module("ram"), .module("wifi"), .module("battery"), .module("clock"),
-    ]
+    var left: [LayoutSlot] = ConfigSchema.defaultSlots("layout.left")
+    var center: [LayoutSlot] = ConfigSchema.defaultSlots("layout.center")
+    var right: [LayoutSlot] = ConfigSchema.defaultSlots("layout.right")
 }
 
 // MARK: - Module configs
@@ -115,62 +111,62 @@ struct CommonModuleConfig: Sendable, Equatable {
 }
 
 struct WorkspacesConfig: Sendable, Equatable {
-    var show: WorkspacesShow = .occupied
-    var pinned: [String] = []
-    var appIcons: WorkspacesAppIcons = .active
-    var maxIcons: Int = 3
-    var label: WorkspacesLabel = .id
-    var click: WorkspacesClick = .none
-    var scroll: Bool = false
+    var show: WorkspacesShow = ConfigSchema.defaultEnum("modules.workspaces.show")
+    var pinned: [String] = ConfigSchema.defaultStringArray("modules.workspaces.pinned")
+    var appIcons: WorkspacesAppIcons = ConfigSchema.defaultEnum("modules.workspaces.app_icons")
+    var maxIcons: Int = ConfigSchema.defaultInt("modules.workspaces.max_icons")
+    var label: WorkspacesLabel = ConfigSchema.defaultEnum("modules.workspaces.label")
+    var click: WorkspacesClick = ConfigSchema.defaultEnum("modules.workspaces.click")
+    var scroll: Bool = ConfigSchema.defaultBool("modules.workspaces.scroll")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
 struct FrontAppConfig: Sendable, Equatable {
-    var icon: Bool = false
-    var maxChars: Int = 40
+    var icon: Bool = ConfigSchema.defaultBool("modules.front_app.icon")
+    var maxChars: Int = ConfigSchema.defaultInt("modules.front_app.max_chars")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
 struct NowPlayingConfig: Sendable, Equatable {
-    var sources: [String] = ["spotify", "music"]
-    var format: String = "{artist} – {title}"
-    var maxChars: Int = 35
-    var hideWhenPaused: Bool = true
+    var sources: [String] = ConfigSchema.defaultStringArray("modules.now_playing.sources")
+    var format: String = ConfigSchema.defaultString("modules.now_playing.format")
+    var maxChars: Int = ConfigSchema.defaultInt("modules.now_playing.max_chars")
+    var hideWhenPaused: Bool = ConfigSchema.defaultBool("modules.now_playing.hide_when_paused")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
 struct ClockConfig: Sendable, Equatable {
-    var format: String = "%H:%M"
+    var format: String = ConfigSchema.defaultString("modules.clock.format")
     /// Drawn before `format` in `text_muted`; empty hides it.
-    var date: String = "%a %d"
+    var date: String = ConfigSchema.defaultString("modules.clock.date")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
 struct CpuConfig: Sendable, Equatable {
-    var format: String = "CPU {value}%"
-    var interval: Double = 10
+    var format: String = ConfigSchema.defaultString("modules.cpu.format")
+    var interval: Double = ConfigSchema.defaultDouble("modules.cpu.interval")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
 struct RamConfig: Sendable, Equatable {
-    var format: String = "RAM {value}%"
-    var interval: Double = 10
+    var format: String = ConfigSchema.defaultString("modules.ram.format")
+    var interval: Double = ConfigSchema.defaultDouble("modules.ram.interval")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
 struct BatteryConfig: Sendable, Equatable {
-    var format: String = "{percent}%"
-    var lowThreshold: Double = 20
+    var format: String = ConfigSchema.defaultString("modules.battery.format")
+    var lowThreshold: Double = ConfigSchema.defaultDouble("modules.battery.low_threshold")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
 struct WifiConfig: Sendable, Equatable {
-    var show: WifiShow = .icon
+    var show: WifiShow = ConfigSchema.defaultEnum("modules.wifi.show")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
 struct SeparatorConfig: Sendable, Equatable {
-    var glyph: String = "│"
+    var glyph: String = ConfigSchema.defaultString("modules.separator.glyph")
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
@@ -194,9 +190,9 @@ struct ModuleConfigs: Sendable, Equatable {
 // MARK: - Root config
 
 struct Config: Sendable, Equatable {
-    var version: Int = 1
-    var theme: String = "opencode"
-    var appearance: Appearance = .auto
+    var version: Int = ConfigSchema.defaultInt("version")
+    var theme: String = ConfigSchema.defaultString("theme")
+    var appearance: Appearance = ConfigSchema.defaultEnum("appearance")
     var bar: BarConfig = BarConfig()
     var pill: PillConfig = PillConfig()
     var layout: LayoutConfig = LayoutConfig()

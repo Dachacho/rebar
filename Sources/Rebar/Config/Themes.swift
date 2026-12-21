@@ -3,35 +3,22 @@ import Foundation
 // MARK: - Theme decoding ([themes.<name>])
 
 extension ConfigDecoder {
-    static let themeKeys: Set<String> = [
-        "bar_bg", "bar_border", "pill_bg", "pill_bg_selected", "pill_bg_hover", "pill_rim", "pill_border", "text", "text_muted", "text_faint",
-        "accent", "accent_text", "on_accent", "success", "warning", "danger",
-    ]
-
     func decodeThemes(_ table: TOMLTable, fallback: TOMLPosition) throws(ConfigError) -> [String: ThemeOverrides] {
         var themes: [String: ThemeOverrides] = [:]
         for name in table.entries.keys.sorted() {
             guard let value = table.entries[name] else { continue }
             guard !name.isEmpty else { throw fail("theme name must not be empty", keyPosition(table, name, fallback: fallback)) }
             let sub = try tableValue(value, "themes.\(name)")
-            try rejectUnknown(sub, allowed: Self.themeKeys, context: "themes.\(name)", fallback: value.position)
+            try rejectUnknown(sub, allowed: ConfigSchema.themeKeys, context: "themes.\(name)", fallback: value.position)
             var overrides = ThemeOverrides()
-            overrides.barBg = try themeColor(sub, "bar_bg")
-            overrides.barBorder = try themeColor(sub, "bar_border")
-            overrides.pillBg = try themeColor(sub, "pill_bg")
-            let legacySelected = try themeColor(sub, "pill_bg_hover")
-            overrides.pillBgSelected = try themeColor(sub, "pill_bg_selected") ?? legacySelected
-            overrides.pillRim = try themeColor(sub, "pill_rim")
-            overrides.pillBorder = try themeColor(sub, "pill_border")
-            overrides.text = try themeColor(sub, "text")
-            overrides.textMuted = try themeColor(sub, "text_muted")
-            overrides.textFaint = try themeColor(sub, "text_faint")
-            overrides.accent = try themeColor(sub, "accent")
-            overrides.accentText = try themeColor(sub, "accent_text")
-            overrides.onAccent = try themeColor(sub, "on_accent")
-            overrides.success = try themeColor(sub, "success")
-            overrides.warning = try themeColor(sub, "warning")
-            overrides.danger = try themeColor(sub, "danger")
+            for key in ConfigSchema.themeTokenKeys where !key.legacy {
+                guard let entry = sub.entries[key.name] else { continue }
+                overrides.setColor(try colorPair(entry, key.name), forToken: key.name)
+            }
+            if let legacy = sub.entries["pill_bg_hover"] {
+                let pair = try colorPair(legacy, "pill_bg_hover")
+                if overrides.pillBgSelected == nil { overrides.pillBgSelected = pair }
+            }
             themes[name] = overrides
         }
         return themes
@@ -40,6 +27,50 @@ extension ConfigDecoder {
     func themeColor(_ table: TOMLTable, _ key: String) throws(ConfigError) -> ColorPair? {
         guard let value = table.entries[key] else { return nil }
         return try colorPair(value, key)
+    }
+}
+
+extension ThemeOverrides {
+    func color(forToken name: String) -> ColorPair? {
+        switch name {
+        case "bar_bg": return barBg
+        case "bar_border": return barBorder
+        case "pill_bg": return pillBg
+        case "pill_bg_selected", "pill_bg_hover": return pillBgSelected
+        case "pill_rim": return pillRim
+        case "pill_border": return pillBorder
+        case "text": return text
+        case "text_muted": return textMuted
+        case "text_faint": return textFaint
+        case "accent": return accent
+        case "accent_text": return accentText
+        case "on_accent": return onAccent
+        case "success": return success
+        case "warning": return warning
+        case "danger": return danger
+        default: return nil
+        }
+    }
+
+    mutating func setColor(_ pair: ColorPair, forToken name: String) {
+        switch name {
+        case "bar_bg": barBg = pair
+        case "bar_border": barBorder = pair
+        case "pill_bg": pillBg = pair
+        case "pill_bg_selected": pillBgSelected = pair
+        case "pill_rim": pillRim = pair
+        case "pill_border": pillBorder = pair
+        case "text": text = pair
+        case "text_muted": textMuted = pair
+        case "text_faint": textFaint = pair
+        case "accent": accent = pair
+        case "accent_text": accentText = pair
+        case "on_accent": onAccent = pair
+        case "success": success = pair
+        case "warning": warning = pair
+        case "danger": danger = pair
+        default: break
+        }
     }
 }
 

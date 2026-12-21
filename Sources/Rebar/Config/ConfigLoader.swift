@@ -54,31 +54,9 @@ enum ConfigLoader {
     }
 }
 
-/// Internal so `Themes.swift` can extend it with `[themes.<name>]` decoding.
+/// Schema-driven decoder. Internal so `Themes.swift` extends it with `[themes.<name>]` decoding.
 struct ConfigDecoder {
     let path: String?
-
-    static let rootKeys: Set<String> = ["version", "theme", "appearance", "bar", "pill", "layout", "modules", "themes"]
-    static let commonKeys: Set<String> = [
-        "hidden", "font_weight", "icon", "icon_glyph", "icon_font", "icon_color", "color", "background", "font", "font_size", "padding_x",
-    ]
-    static let barKeys: Set<String> = [
-        "height", "displays", "style", "padding", "gap", "notch", "font", "font_size", "font_weight", "icon_size", "blur",
-    ]
-    static let pillKeys: Set<String> = ["height", "radius", "padding_x", "border"]
-    static let layoutKeys: Set<String> = ["left", "center", "right"]
-    static let moduleKeys: [String: Set<String>] = [
-        "workspaces": ConfigDecoder.commonKeys.union(["show", "pinned", "app_icons", "max_icons", "label", "click", "scroll"]),
-        "front_app": ConfigDecoder.commonKeys.union(["max_chars"]),
-        "now_playing": ConfigDecoder.commonKeys.union(["sources", "format", "max_chars", "hide_when_paused"]),
-        "clock": ConfigDecoder.commonKeys.union(["format", "date"]),
-        "cpu": ConfigDecoder.commonKeys.union(["format", "interval"]),
-        "ram": ConfigDecoder.commonKeys.union(["format", "interval"]),
-        "battery": ConfigDecoder.commonKeys.union(["format", "low_threshold"]),
-        "wifi": ConfigDecoder.commonKeys.union(["show"]),
-        "separator": ConfigDecoder.commonKeys.union(["glyph"]),
-        "spacer": ConfigDecoder.commonKeys,
-    ]
 
     func fail(_ message: String, _ position: TOMLPosition) -> ConfigError {
         ConfigError(kind: .validation, line: position.line, column: position.column, message: message, path: path)
@@ -97,7 +75,7 @@ struct ConfigDecoder {
         throw fail("unknown key '\(key)' in \(context)", keyPosition(table, key, fallback: fallback))
     }
 
-    // MARK: Values
+    // MARK: Primitive readers
 
     func tableValue(_ v: TOMLValue, _ label: String) throws(ConfigError) -> TOMLTable {
         guard case .table(let table) = v.kind else { throw fail("\(label) must be a table", v.position) }; return table
@@ -119,30 +97,6 @@ struct ConfigDecoder {
         switch v.kind { case .integer(let n): return Double(n); case .float(let n): return n; default: throw fail("\(key) must be a number", v.position) }
     }
 
-    func positive(_ v: TOMLValue, _ key: String) throws(ConfigError) -> Double {
-        let n = try double(v, key); guard n.isFinite, n > 0 else { throw fail("\(key) must be greater than 0", v.position) }; return n
-    }
-
-    func nonNegative(_ v: TOMLValue, _ key: String) throws(ConfigError) -> Double {
-        let n = try double(v, key); guard n.isFinite, n >= 0 else { throw fail("\(key) must be at least 0", v.position) }; return n
-    }
-
-    func percentage(_ v: TOMLValue, _ key: String) throws(ConfigError) -> Double {
-        let n = try double(v, key); guard n.isFinite, (0...100).contains(n) else { throw fail("\(key) must be between 0 and 100", v.position) }; return n
-    }
-
-    func atLeast(_ v: TOMLValue, _ key: String, _ lower: Int) throws(ConfigError) -> Int {
-        let n = try integer(v, key); guard n >= lower else { throw fail("\(key) must be at least \(lower)", v.position) }; return n
-    }
-
-    func enumValue<T: RawRepresentable & CaseIterable>(_ v: TOMLValue, _ key: String, in table: TOMLTable, label: String) throws(ConfigError) -> T where T.RawValue == String {
-        let position = keyPosition(table, key, fallback: v.position)
-        let options = T.allCases.map { $0.rawValue }.joined(separator: ", ")
-        guard case .string(let raw) = v.kind else { throw fail("\(label) must be one of: \(options)", position) }
-        guard let parsed = T(rawValue: raw) else { throw fail("invalid value '\(raw)' for \(label) (expected one of: \(options))", position) }
-        return parsed
-    }
-
     func stringArray(_ v: TOMLValue, _ key: String) throws(ConfigError) -> [String] {
         guard case .array(let items) = v.kind else { throw fail("\(key) must be an array of strings", v.position) }
         var result: [String] = []
@@ -151,6 +105,69 @@ struct ConfigDecoder {
             result.append(text)
         }
         return result
+    }
+
+    // MARK: Schema validation
+
+    func decodeValue(_ v: TOMLValue, for key: ConfigKey, in table: TOMLTable) throws(ConfigError) -> ConfigValue {
+        switch key.type {
+        case .string:
+            return .string(try string(v, key.path))
+        case .bool:
+            return .bool(try bool(v, key.path))
+        case .int:
+            let n = try integer(v, key.path)
+            try checkRange(Double(n), isInteger: true, key: key, at: v.position)
+            return .int(n)
+        case .double:
+            let n = try double(v, key.path)
+            try checkRange(n, isInteger: false, key: key, at: v.position)
+            return .double(n)
+        case .stringArray:
+            return .stringArray(try stringArray(v, key.path))
+        case .color:
+            return .color(try colorPair(v, key.path))
+        case .layout:
+            let entries = try layoutEntries(v, key.path)
+            return .layoutSection(entries.map(\.slot))
+        case .enumeration(let options):
+            return .string(try enumString(v, key: key, options: options, in: table))
+        case .boolOrEnumeration(let options):
+            if case .boolean(let on) = v.kind { return .string(on ? "all" : "none") }
+            return .string(try enumString(v, key: key, options: options, in: table))
+        case .boolOrString:
+            switch v.kind {
+            case .boolean(let flag): return .bool(flag)
+            case .string(let symbol): return .string(symbol)
+            default: throw fail("\(key.path) must be a boolean or an SF Symbol name", v.position)
+            }
+        }
+    }
+
+    func enumString(_ v: TOMLValue, key: ConfigKey, options: [String], in table: TOMLTable) throws(ConfigError) -> String {
+        let position = keyPosition(table, key.name, fallback: v.position)
+        let list = options.joined(separator: ", ")
+        guard case .string(let raw) = v.kind else { throw fail("\(key.path) must be one of: \(list)", position) }
+        guard options.contains(raw) else { throw fail("invalid value '\(raw)' for \(key.path) (expected one of: \(list))", position) }
+        return raw
+    }
+
+    func checkRange(_ n: Double, isInteger: Bool, key: ConfigKey, at position: TOMLPosition) throws(ConfigError) {
+        switch key.range {
+        case .any:
+            return
+        case .positive:
+            guard n.isFinite, n > 0 else { throw fail("\(key.path) must be greater than 0", position) }
+        case .nonNegative:
+            guard n.isFinite, n >= 0 else { throw fail("\(key.path) must be at least 0", position) }
+        case .percentage:
+            guard n.isFinite, (0...100).contains(n) else { throw fail("\(key.path) must be between 0 and 100", position) }
+        case .atLeast(let lower):
+            guard n.isFinite, n >= Double(lower) else { throw fail("\(key.path) must be at least \(lower)", position) }
+        case .exactly(let expected):
+            guard n.isFinite, n == Double(expected) else { throw fail("\(key.path) must be the integer \(expected)", position) }
+        }
+        _ = isInteger
     }
 
     // MARK: Colors
@@ -177,56 +194,57 @@ struct ConfigDecoder {
         }
     }
 
-    // MARK: Root
+    // MARK: Sections
+
+    func decodeSection(_ section: ConfigSection, table: TOMLTable, into config: inout Config, context: String, fallback: TOMLPosition) throws(ConfigError) {
+        try rejectUnknown(table, allowed: ConfigSchema.allowedKeys(in: section), context: context, fallback: fallback)
+        for key in ConfigSchema.keys(in: section) {
+            guard let v = table.entries[key.name] else { continue }
+            let value = try decodeValue(v, for: key, in: table)
+            key.setValue(value, in: &config)
+        }
+    }
 
     func decodeRoot(_ root: TOMLValue) throws(ConfigError) -> Config {
         let table = try tableValue(root, "config")
         let rootFallback = root.position
-        guard let versionValue = table.entries["version"] else { throw fail("missing required key 'version' (expected version = 1)", TOMLPosition(line: 1, column: 1)) }
+        guard let versionValue = table.entries["version"] else {
+            throw fail("missing required key 'version' (expected version = 1)", TOMLPosition(line: 1, column: 1))
+        }
         let versionPosition = keyPosition(table, "version", fallback: rootFallback)
-        guard case .integer(let version) = versionValue.kind, version == 1 else { throw fail("version must be the integer 1", versionPosition) }
-        try rejectUnknown(table, allowed: Self.rootKeys, context: "config", fallback: rootFallback)
+        guard case .integer(let version) = versionValue.kind, version == 1 else {
+            throw fail("version must be the integer 1", versionPosition)
+        }
+        var allowed = ConfigSchema.allowedKeys(in: .root)
+        allowed.formUnion(ConfigSchema.rootTableNames)
+        try rejectUnknown(table, allowed: allowed, context: "config", fallback: rootFallback)
+
         var config = Config()
-        if let v = table.entries["theme"] { config.theme = try string(v, "theme") }
-        if let v = table.entries["appearance"] { config.appearance = try enumValue(v, "appearance", in: table, label: "appearance") }
-        if let v = table.entries["bar"] { config.bar = try decodeBar(tableValue(v, "bar"), fallback: v.position) }
-        if let v = table.entries["pill"] { config.pill = try decodePill(tableValue(v, "pill"), fallback: v.position) }
-        if let v = table.entries["layout"] { config.layout = try decodeLayout(tableValue(v, "layout"), base: config.layout, fallback: v.position) }
-        if let v = table.entries["modules"] { config.modules = try decodeModules(tableValue(v, "modules"), fallback: v.position) }
-        if let v = table.entries["themes"] { config.themes = try decodeThemes(tableValue(v, "themes"), fallback: v.position) }
-        if !["system", "opencode", "carbonfox"].contains(config.theme), config.themes[config.theme] == nil {
+        for key in ConfigSchema.keys(in: .root) where key.name != "version" {
+            guard let v = table.entries[key.name] else { continue }
+            let value = try decodeValue(v, for: key, in: table)
+            key.setValue(value, in: &config)
+        }
+        if let v = table.entries["bar"] {
+            try decodeSection(.bar, table: try tableValue(v, "bar"), into: &config, context: "bar", fallback: v.position)
+        }
+        if let v = table.entries["pill"] {
+            try decodeSection(.pill, table: try tableValue(v, "pill"), into: &config, context: "pill", fallback: v.position)
+        }
+        if let v = table.entries["layout"] {
+            config.layout = try decodeLayout(try tableValue(v, "layout"), base: config.layout, fallback: v.position)
+        }
+        if let v = table.entries["modules"] {
+            try decodeModules(try tableValue(v, "modules"), into: &config, fallback: v.position)
+        }
+        if let v = table.entries["themes"] {
+            config.themes = try decodeThemes(try tableValue(v, "themes"), fallback: v.position)
+        }
+        if !ConfigSchema.builtInThemes.contains(config.theme), config.themes[config.theme] == nil {
             let position = table.entries["theme"].map { keyPosition(table, "theme", fallback: $0.position) } ?? rootFallback
             throw fail("unknown theme '\(config.theme)' (expected system, opencode, carbonfox, or a declared [themes.<name>] table)", position)
         }
         return config
-    }
-
-    // MARK: Bar / pill
-
-    func decodeBar(_ table: TOMLTable, fallback: TOMLPosition) throws(ConfigError) -> BarConfig {
-        try rejectUnknown(table, allowed: Self.barKeys, context: "bar", fallback: fallback)
-        var bar = BarConfig()
-        if let v = table.entries["height"] { bar.height = try positive(v, "bar.height") }
-        if let v = table.entries["displays"] { bar.displays = try enumValue(v, "displays", in: table, label: "bar.displays") }
-        if let v = table.entries["style"] { bar.style = try enumValue(v, "style", in: table, label: "bar.style") }
-        if let v = table.entries["padding"] { bar.padding = try nonNegative(v, "bar.padding") }
-        if let v = table.entries["gap"] { bar.gap = try nonNegative(v, "bar.gap") }
-        if let v = table.entries["notch"] { bar.notch = try enumValue(v, "notch", in: table, label: "bar.notch") }
-        if let v = table.entries["font"] { bar.font = try string(v, "bar.font") }
-        if let v = table.entries["font_size"] { bar.fontSize = try positive(v, "bar.font_size") }
-        if let v = table.entries["font_weight"] { bar.fontWeight = try enumValue(v, "font_weight", in: table, label: "bar.font_weight") }
-        if let v = table.entries["icon_size"] { bar.iconSize = try positive(v, "bar.icon_size") }
-        if let v = table.entries["blur"] { bar.blur = try bool(v, "bar.blur") }; return bar
-    }
-
-    func decodePill(_ table: TOMLTable, fallback: TOMLPosition) throws(ConfigError) -> PillConfig {
-        try rejectUnknown(table, allowed: Self.pillKeys, context: "pill", fallback: fallback)
-        var pill = PillConfig()
-        if let v = table.entries["height"] { pill.height = try positive(v, "pill.height") }
-        if let v = table.entries["radius"] { pill.radius = try nonNegative(v, "pill.radius") }
-        if let v = table.entries["padding_x"] { pill.paddingX = try nonNegative(v, "pill.padding_x") }
-        if let v = table.entries["border"] { pill.border = try bool(v, "pill.border") }
-        return pill
     }
 
     // MARK: Layout
@@ -255,140 +273,43 @@ struct ConfigDecoder {
         return entries
     }
 
-    func layoutSection(_ table: TOMLTable, _ key: String, base: [LayoutSlot], fallback: TOMLPosition) throws(ConfigError) -> (slots: [LayoutSlot], entries: [LayoutEntry]) {
-        guard let value = table.entries[key] else { return (base, base.map { LayoutEntry(slot: $0, positions: $0.names.map { (name: $0, position: fallback) }) }) }
-        let decoded = try layoutEntries(value, "layout.\(key)")
-        return (decoded.map { $0.slot }, decoded)
-    }
-
     func decodeLayout(_ table: TOMLTable, base: LayoutConfig, fallback: TOMLPosition) throws(ConfigError) -> LayoutConfig {
-        try rejectUnknown(table, allowed: Self.layoutKeys, context: "layout", fallback: fallback)
-        let left = try layoutSection(table, "left", base: base.left, fallback: fallback)
-        let center = try layoutSection(table, "center", base: base.center, fallback: fallback)
-        let right = try layoutSection(table, "right", base: base.right, fallback: fallback)
-        var hits = (left.entries + center.entries + right.entries).flatMap { $0.positions }
+        try rejectUnknown(table, allowed: ConfigSchema.allowedKeys(in: .layout), context: "layout", fallback: fallback)
+        var config = Config()
+        config.layout = base
+        var hits: [(name: String, position: TOMLPosition)] = []
+        for key in ConfigSchema.keys(in: .layout) {
+            let baseSlots: [LayoutSlot]
+            switch key.name {
+            case "left": baseSlots = base.left
+            case "center": baseSlots = base.center
+            default: baseSlots = base.right
+            }
+            if let value = table.entries[key.name] {
+                let decoded = try layoutEntries(value, "layout.\(key.name)")
+                key.setValue(.layoutSection(decoded.map(\.slot)), in: &config)
+                hits += decoded.flatMap(\.positions)
+            } else {
+                hits += baseSlots.flatMap { slot in slot.names.map { (name: $0, position: fallback) } }
+            }
+        }
         hits.sort { ($0.position.line, $0.position.column) < ($1.position.line, $1.position.column) }
         var seen = Set<String>()
-        for hit in hits { guard seen.insert(hit.name).inserted else { throw fail("duplicate module '\(hit.name)' in layout", hit.position) } }
-        var layout = base
-        layout.left = left.slots; layout.center = center.slots; layout.right = right.slots
-        return layout
+        for hit in hits {
+            guard seen.insert(hit.name).inserted else { throw fail("duplicate module '\(hit.name)' in layout", hit.position) }
+        }
+        return config.layout
     }
 
     // MARK: Modules
 
-    func decodeModules(_ table: TOMLTable, fallback: TOMLPosition) throws(ConfigError) -> ModuleConfigs {
+    func decodeModules(_ table: TOMLTable, into config: inout Config, fallback: TOMLPosition) throws(ConfigError) {
         try rejectUnknown(table, allowed: Set(ModuleNames.all), context: "modules", fallback: fallback)
-        var modules = ModuleConfigs()
         for name in ModuleNames.all {
             guard let value = table.entries[name] else { continue }
             let sub = try tableValue(value, "modules.\(name)")
-            try rejectUnknown(sub, allowed: Self.moduleKeys[name] ?? [], context: "modules.\(name)", fallback: value.position)
-            switch name {
-            case "workspaces": modules.workspaces = try decodeWorkspaces(sub)
-            case "front_app": modules.frontApp = try decodeFrontApp(sub)
-            case "now_playing": modules.nowPlaying = try decodeNowPlaying(sub)
-            case "clock": modules.clock = try decodeClock(sub)
-            case "cpu": modules.cpu = try decodeCpu(sub)
-            case "ram": modules.ram = try decodeRam(sub)
-            case "battery": modules.battery = try decodeBattery(sub)
-            case "wifi": modules.wifi = try decodeWifi(sub)
-            case "separator": modules.separator = try decodeSeparator(sub)
-            default: modules.spacer = try decodeSpacer(sub)
-            }
+            try decodeSection(.module(name), table: sub, into: &config, context: "modules.\(name)", fallback: value.position)
         }
-        return modules
-    }
-
-    func decodeCommon(_ table: TOMLTable, skipIcon: Bool = false) throws(ConfigError) -> CommonModuleConfig {
-        var common = CommonModuleConfig()
-        if let v = table.entries["hidden"] { common.hidden = try bool(v, "hidden") }
-        if let v = table.entries["icon"], !skipIcon { common.icon = try string(v, "icon") }
-        if let v = table.entries["icon_glyph"] { common.iconGlyph = try string(v, "icon_glyph") }
-        if let v = table.entries["icon_font"] { common.iconFont = try string(v, "icon_font") }
-        if let v = table.entries["icon_color"] { common.iconColor = try colorPair(v, "icon_color") }
-        if let v = table.entries["color"] { common.color = try colorPair(v, "color") }
-        if let v = table.entries["background"] { common.background = try colorPair(v, "background") }
-        if let v = table.entries["font"] { common.font = try string(v, "font") }
-        if let v = table.entries["font_size"] { common.fontSize = try positive(v, "font_size") }
-        if let v = table.entries["font_weight"] { common.fontWeight = try enumValue(v, "font_weight", in: table, label: "font_weight") }
-        if let v = table.entries["padding_x"] { common.paddingX = try nonNegative(v, "padding_x") }
-        return common
-    }
-
-    func decodeWorkspaces(_ t: TOMLTable) throws(ConfigError) -> WorkspacesConfig {
-        var c = WorkspacesConfig(); c.common = try decodeCommon(t)
-        if let v = t.entries["show"] { c.show = try enumValue(v, "show", in: t, label: "modules.workspaces.show") }
-        if let v = t.entries["pinned"] { c.pinned = try stringArray(v, "pinned") }
-        if let v = t.entries["app_icons"] {
-            if case .boolean(let on) = v.kind { c.appIcons = on ? .all : .none } else {
-                c.appIcons = try enumValue(v, "app_icons", in: t, label: "modules.workspaces.app_icons") }
-        }
-        if let v = t.entries["max_icons"] { c.maxIcons = try atLeast(v, "max_icons", 0) }
-        if let v = t.entries["label"] { c.label = try enumValue(v, "label", in: t, label: "modules.workspaces.label") }
-        if let v = t.entries["click"] { c.click = try enumValue(v, "click", in: t, label: "modules.workspaces.click") }
-        if let v = t.entries["scroll"] { c.scroll = try bool(v, "scroll") }
-        return c
-    }
-
-    func decodeFrontApp(_ t: TOMLTable) throws(ConfigError) -> FrontAppConfig {
-        var c = FrontAppConfig(); c.common = try decodeCommon(t, skipIcon: true)
-        if let v = t.entries["icon"] {
-            switch v.kind {
-            case .boolean(let enabled): c.icon = enabled
-            case .string(let symbol): c.icon = true; c.common.icon = symbol
-            default: throw fail("modules.front_app.icon must be a boolean or an SF Symbol name", v.position)
-            }
-        }
-        if let v = t.entries["max_chars"] { c.maxChars = try atLeast(v, "max_chars", 1) }
-        return c
-    }
-
-    func decodeNowPlaying(_ t: TOMLTable) throws(ConfigError) -> NowPlayingConfig {
-        var c = NowPlayingConfig(); c.common = try decodeCommon(t)
-        if let v = t.entries["sources"] { c.sources = try stringArray(v, "sources") }
-        if let v = t.entries["format"] { c.format = try string(v, "format") }
-        if let v = t.entries["max_chars"] { c.maxChars = try atLeast(v, "max_chars", 1) }
-        if let v = t.entries["hide_when_paused"] { c.hideWhenPaused = try bool(v, "hide_when_paused") }
-        return c
-    }
-
-    func decodeClock(_ t: TOMLTable) throws(ConfigError) -> ClockConfig {
-        var c = ClockConfig(); c.common = try decodeCommon(t)
-        if let v = t.entries["format"] { c.format = try string(v, "format") }
-        if let v = t.entries["date"] { c.date = try string(v, "date") }; return c
-    }
-
-    func decodeCpu(_ t: TOMLTable) throws(ConfigError) -> CpuConfig {
-        var c = CpuConfig(); c.common = try decodeCommon(t)
-        if let v = t.entries["format"] { c.format = try string(v, "format") }
-        if let v = t.entries["interval"] { c.interval = try positive(v, "interval") }; return c
-    }
-
-    func decodeRam(_ t: TOMLTable) throws(ConfigError) -> RamConfig {
-        var c = RamConfig(); c.common = try decodeCommon(t)
-        if let v = t.entries["format"] { c.format = try string(v, "format") }
-        if let v = t.entries["interval"] { c.interval = try positive(v, "interval") }; return c
-    }
-
-    func decodeBattery(_ t: TOMLTable) throws(ConfigError) -> BatteryConfig {
-        var c = BatteryConfig(); c.common = try decodeCommon(t)
-        if let v = t.entries["format"] { c.format = try string(v, "format") }
-        if let v = t.entries["low_threshold"] { c.lowThreshold = try percentage(v, "low_threshold") }; return c
-    }
-
-    func decodeWifi(_ t: TOMLTable) throws(ConfigError) -> WifiConfig {
-        var c = WifiConfig(); c.common = try decodeCommon(t)
-        if let v = t.entries["show"] { c.show = try enumValue(v, "show", in: t, label: "modules.wifi.show") }; return c
-    }
-
-    func decodeSeparator(_ t: TOMLTable) throws(ConfigError) -> SeparatorConfig {
-        var c = SeparatorConfig(); c.common = try decodeCommon(t)
-        if let v = t.entries["glyph"] { c.glyph = try string(v, "glyph") }; return c
-    }
-
-    func decodeSpacer(_ t: TOMLTable) throws(ConfigError) -> SpacerConfig {
-        var c = SpacerConfig(); c.common = try decodeCommon(t); return c
     }
 }
 
