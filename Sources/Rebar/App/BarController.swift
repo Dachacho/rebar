@@ -27,7 +27,7 @@ final class BarController {
     private var lastCpuRamSample = Date.distantPast
     private var lastClockMinute: Int?
     private var lastRSSIRefresh = Date.distantPast
-    private var lastSeenStateMtime: UInt64?
+    private var stateWatch = StateFileWatch()
     private var lastWorkspaceSafetyPoll = Date.distantPast
     private var isStarted = false
     private var workspaceObserverTokens: [any NSObjectProtocol] = []
@@ -137,10 +137,10 @@ final class BarController {
         }
     }
 
-    /// The Spaceman support directory also holds agent.log and journal.jsonl, which spaceman
-    /// writes on unrelated activity. Only a changed workspace-state.json mtime means a switch.
+    /// The Spaceman support directory changes constantly (logs, idle state rewrites); only
+    /// new workspace-state.json bytes mean a switch (`StateFileWatch`).
     private func handleDirectorySignal() {
-        guard Self.stateFileMtime() != lastSeenStateMtime else { return }
+        guard stateWatch.changed() else { return }
         triggerWorkspaceRefresh()
     }
 
@@ -152,11 +152,10 @@ final class BarController {
         }
         workspaceRefreshInFlight = true
         workspaceRefreshPending = false
-        let mtimeAtStart = Self.stateFileMtime()
+        stateWatch.accept()
         workspaceRefreshTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let snapshot = await self.provider.snapshot()
-            self.lastSeenStateMtime = mtimeAtStart
             self.workspaceRefreshInFlight = false
             guard !Task.isCancelled else { return }
             if snapshot != self.state.workspace {
@@ -256,25 +255,13 @@ final class BarController {
     }
 
     private func pollWorkspaceSafety(now: Date) -> TimeInterval {
-        if Self.stateFileMtime() != lastSeenStateMtime {
+        if stateWatch.changed() {
             triggerWorkspaceRefresh()
         } else if now.timeIntervalSince(lastWorkspaceSafetyPoll) >= Self.workspaceSafetyPollInterval {
             lastWorkspaceSafetyPoll = now
             triggerWorkspaceRefresh()
         }
         return max(0.05, lastWorkspaceSafetyPoll.addingTimeInterval(Self.workspaceSafetyPollInterval).timeIntervalSince(now))
-    }
-
-    /// Cheap mtime stamp via raw `stat` (no Foundation attribute dictionaries) so the 1 s check
-    /// costs microseconds rather than waking young allocations every tick.
-    private static func stateFileMtime() -> UInt64? {
-        let path = RebarPaths.spacemanSupportDirectory.appending(path: "workspace-state.json").path
-        return path.withCString { pointer -> UInt64? in
-            var info = stat()
-            guard stat(pointer, &info) == 0 else { return nil }
-            return UInt64(bitPattern: Int64(info.st_mtimespec.tv_sec)) &* 1_000_000_000
-                &+ UInt64(info.st_mtimespec.tv_nsec)
-        }
     }
 
     private func sampleCpuRamIfDue(now: Date) -> TimeInterval {
