@@ -57,3 +57,6 @@ bench-*.txt
 
 # rebar snapshot output
 /snapshots/
+
+# Private design notes
+/docs/research/
