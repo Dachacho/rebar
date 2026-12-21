@@ -4,7 +4,6 @@ import Testing
 
 private let configSpecExample = """
 version = 1
-
 theme = "opencode"        # opencode (Anomaly) | system (macOS menu bar) | carbonfox | <name of a [themes.<name>] table>
 appearance = "auto"       # auto | dark | light
 
@@ -20,7 +19,6 @@ font_size = 13            # macOS menu bar size
 font_weight = "regular"   # regular | medium | semibold | bold; one weight for everything
 icon_size = 16            # Anomaly METRICS.icon
 blur      = true          # system blur behind a solid bar, like the menu bar
-
 # Module boxes (style = "pills") and the active-workspace capsule.
 [pill]
 height    = 22
@@ -48,14 +46,12 @@ scroll    = false         # scroll wheel → next/prev
 [modules.front_app]
 icon      = false         # true = app icon before the name
 max_chars = 40
-
 [modules.now_playing]
 sources   = ["spotify", "music"]
 format    = "{artist} – {title}"
 max_chars = 35
 hide_when_paused = true
 icon      = "music.note"
-
 [modules.clock]
 format = "%H:%M"          # strftime, drawn in `text`
 date   = "%a %d"          # strftime, drawn first in `text_muted`; "" hides it; icon = "calendar" adds an icon
@@ -63,15 +59,12 @@ date   = "%a %d"          # strftime, drawn first in `text_muted`; "" hides it; 
 [modules.cpu]
 format   = "CPU {value}%"
 interval = 10
-
 [modules.ram]
 format   = "RAM {value}%"
 interval = 10
-
 [modules.battery]
 format        = "{percent}%"
 low_threshold = 20        # below this → warning color
-
 [modules.wifi]
 show = "icon"             # icon | icon+label   (label = "online"/"offline")
 
@@ -90,6 +83,10 @@ glyph = "│"
 # icon = "circle.fill"
 # format = "{text}"       # {text} is replaced by the value pushed with `rebar set`
 # private = false         # hidden in privacy mode
+
+# [[rules]]
+# when = { power = "battery" }
+# hide = ["cpu", "ram"]
 """
 
 private func configPair(_ dark: String, _ light: String? = nil) -> ColorPair {
@@ -107,9 +104,9 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
 
 @Test func configLoaderDecodesSpecExample() throws {
     let config = try ConfigLoader.decode(configSpecExample)
-    let expected = Config(modules: ModuleConfigs(
-        nowPlaying: NowPlayingConfig(common: CommonModuleConfig(icon: "music.note"))
-    ))
+    let expected = Config(
+        modules: ModuleConfigs(nowPlaying: NowPlayingConfig(common: CommonModuleConfig(icon: "music.note")))
+    )
     #expect(config == expected)
     #expect(config.theme == "opencode")
     #expect(config.appearance == .auto)

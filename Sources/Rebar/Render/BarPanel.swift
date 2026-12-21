@@ -10,6 +10,12 @@ final class BarPanel: NSPanel {
     /// Hover callbacks (bar-local window coordinates) for tooltips; set by the renderer.
     var onHover: ((CGPoint) -> Void)?
     var onHoverExit: (() -> Void)?
+    /// Right-click anywhere on the bar opens the context menu (SPEC §14.1).
+    var onRightClick: ((NSEvent) -> Void)?
+
+    override func rightMouseDown(with event: NSEvent) {
+        onRightClick?(event)
+    }
     /// System blur behind the bar (`bar.blur`), like the macOS menu bar's material.
     private let backdrop = NSVisualEffectView()
     private let hoverView = HoverTrackingView(frame: .zero)
@@ -90,6 +96,7 @@ final class BarPanel: NSPanel {
         hoverView.autoresizingMask = [.width, .height]
         hoverView.onMove = { [weak self] point in self?.onHover?(point) }
         hoverView.onExit = { [weak self] in self?.onHoverExit?() }
+        hoverView.onRightClick = { [weak self] event in self?.onRightClick?(event) }
         container.addSubview(hoverView)
         contentView = container
     }

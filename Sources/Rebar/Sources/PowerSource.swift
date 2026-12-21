@@ -73,14 +73,17 @@ final class PowerSource {
             let current = number(description[kIOPSCurrentCapacityKey])
             let maxCapacity = number(description[kIOPSMaxCapacityKey])
             let charging = bool(description[kIOPSIsChargingKey])
+            let state = description[kIOPSPowerSourceStateKey] as? String
+            let onAC = charging || state == kIOPSACPowerValue
             guard maxCapacity > 0 else {
-                return BatteryInfo(percent: 0, isPresent: true, isCharging: charging)
+                return BatteryInfo(percent: 0, isPresent: true, isCharging: charging, isOnAC: onAC)
             }
             let percent = min(100, max(0, current / maxCapacity * 100))
-            return BatteryInfo(percent: percent, isPresent: true, isCharging: charging)
+            return BatteryInfo(percent: percent, isPresent: true, isCharging: charging, isOnAC: onAC)
         }
 
-        return BatteryInfo(percent: 0, isPresent: false, isCharging: false)
+        // No internal battery (desktop Mac): wall power.
+        return BatteryInfo(percent: 0, isPresent: false, isCharging: false, isOnAC: true)
     }
 
     private nonisolated static func number(_ value: Any?) -> Double {

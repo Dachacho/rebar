@@ -49,6 +49,8 @@ final class BarRenderer {
     private let textRenderer = TextRenderer()
     private let iconCache = IconCache()
     private let hover = BarHoverController()
+    /// Forwarded to every panel for the right-click menu (SPEC §14.1).
+    var onRightClick: ((NSEvent) -> Void)?
 
     init() {}
 
@@ -90,11 +92,13 @@ final class BarRenderer {
                 entry = existing
             } else {
                 let frame = Self.panelFrame(for: screen, barHeight: currentBarHeight)
+                let panel = BarPanel(frame: frame)
+                panel.onRightClick = { [weak self] event in self?.onRightClick?(event) }
                 let created = PanelEntry(
                     uuid: uuid,
                     screen: screen,
                     info: info,
-                    panel: BarPanel(frame: frame),
+                    panel: panel,
                     cgBounds: cgBounds
                 )
                 hover.attach(created.panel, uuid: uuid)

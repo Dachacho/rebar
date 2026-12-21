@@ -238,6 +238,9 @@ struct ConfigDecoder {
             let customIDs = Set(config.modules.custom.keys)
             config.layout = try decodeLayout(try tableValue(v, "layout"), base: config.layout, customIDs: customIDs, fallback: v.position)
         }
+        if let v = table.entries["rules"] {
+            config.rules = try decodeRules(v)
+        }
         if let v = table.entries["themes"] {
             config.themes = try decodeThemes(try tableValue(v, "themes"), fallback: v.position)
         }

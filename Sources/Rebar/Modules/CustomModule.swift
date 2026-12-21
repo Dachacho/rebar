@@ -7,6 +7,7 @@ enum CustomModule {
     static func render(id: String, context: ModuleContext) -> [RenderElement] {
         guard let cfg = context.config.modules.custom[id] else { return [] }
         guard !ModuleSupport.hidden(cfg.common) else { return [] }
+        if context.state.privacyMode && cfg.isPrivate { return [] }
         let value = context.state.custom[id] ?? CustomModuleValue()
         guard !value.hidden else { return [] }
 

@@ -14,6 +14,18 @@ enum ControlProtocolError: Error, Equatable, Sendable, CustomStringConvertible {
 enum ControlRequest: Sendable, Equatable {
     case get(id: String)
     case set(id: String, patch: CustomValuePatch)
+    case privacy(PrivacyAction)
+
+    /// Parses a request line, returning nil for malformed input (compatibility helper).
+    static func parse(_ rawLine: String) -> ControlRequest? {
+        try? ControlProtocol.parseRequest(rawLine)
+    }
+
+    var wire: String {
+        var line = ControlProtocol.encodeRequest(self)
+        if line.hasSuffix("\n") { line.removeLast() }
+        return line
+    }
 }
 
 /// Reply in the same shape as spaceman's control socket (SPEC §5, §14.7):
@@ -72,6 +84,8 @@ enum ControlProtocol {
             let data = (try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])) ?? Data("{}".utf8)
             let json = String(data: data, encoding: .utf8) ?? "{}"
             return "set \(id) \(json)\n"
+        case .privacy(let action):
+            return "privacy \(action.rawValue)\n"
         }
     }
 
@@ -92,6 +106,11 @@ enum ControlProtocol {
             }
             let patch = parts.count == 3 ? try parseSetPayload(parts[2]) : CustomValuePatch()
             return .set(id: parts[1], patch: patch)
+        case "privacy":
+            guard parts.count == 2, let action = PrivacyAction(rawValue: parts[1]) else {
+                throw ControlProtocolError.message("usage: privacy on|off|toggle")
+            }
+            return .privacy(action)
         default:
             throw ControlProtocolError.message("unknown request '\(operation)'")
         }

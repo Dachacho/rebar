@@ -13,8 +13,12 @@ enum FrontAppModule: BarModuleRenderer {
         if cfg.icon {
             elements.append(RenderElement(.appIcon(pid: app.pid, size: style.iconSize)))
         }
-        let name = ModuleSupport.truncate(app.name, maxChars: cfg.maxChars)
-        elements.append(ModuleSupport.text(name, style: style))
+        // Privacy mode hides the app name; the icon stays when configured.
+        if !context.state.privacyMode {
+            let name = ModuleSupport.truncate(app.name, maxChars: cfg.maxChars)
+            elements.append(ModuleSupport.text(name, style: style))
+        }
+        guard !elements.isEmpty else { return [] }
         return ModuleSupport.wrap(elements, style: style, ctx: context)
     }
 }

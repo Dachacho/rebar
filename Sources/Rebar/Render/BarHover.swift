@@ -279,9 +279,16 @@ final class BarTooltip {
 final class HoverTrackingView: NSView {
     var onMove: ((CGPoint) -> Void)?
     var onExit: (() -> Void)?
+    var onRightClick: ((NSEvent) -> Void)?
 
     override var isOpaque: Bool { false }
     override var acceptsFirstResponder: Bool { false }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func rightMouseDown(with event: NSEvent) {
+        onRightClick?(event)
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

@@ -26,6 +26,8 @@ struct RebarMain {
             status = InitCommand.run(rest)
         case "reload":
             status = ReloadCommand.run(rest)
+        case "privacy":
+            status = PrivacyCommand.run(rest)
         case "doctor":
             status = DoctorCommand.run(rest)
         case "bench":

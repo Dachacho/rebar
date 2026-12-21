@@ -75,6 +75,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 46 | Keyboard short names (2026-12-21) | Carbon `TISCopyCurrentKeyboardInputSource` + `TISCreateInputSourceList` (enabled count) with `kTISNotifySelectedKeyboardInputSourceChanged` and `kTISNotifyEnabledKeyboardInputSourcesChanged`. `{short}` uses the 2–3 letter name (`US`, `ABC`), then an uppercase layout-id suffix, then the first language code uppercased (`RU`, `KA`), then a 3-letter fallback; `{name}` is `kTISPropertyLocalizedName`. `hide_when_single = true` hides when the enabled keyboard-source count is ≤ 1. |
 | 47 | Custom modules + control socket (2026-12-21) | `[modules.custom.<id>]` accepts `format` (default `"{text}"`), `private` (default false) and the common keys (`icon` is the slot's default symbol); ids are 1–64 ASCII letters/digits/`_`/`-`, starting alphanumeric, arbitrary count. Layout names them `"custom.<id>"` and must reference a declared id. The running bar serves `~/Library/Caches/rebar/rebar.sock` with mode `0600`, one newline-terminated request per connection (`get <id>`, `set <id> <json>`), `ok\n<payload>\n` / `error\n<message>\n` then close, off-main I/O; values live in memory only and unknown/undeclared ids return `error`. `rebar get <id>` prints `text=`, `icon=`, `color=`, `hidden=` lines. |
 | 48 | Spaceman-native details (2026-12-21) | Floating focused windows are matched from `debug.focused` against `workspace-state.json` `floating` (`[(PhysicalWindowId, WorkspaceId)]`, spaceman v0.3.11 `src/workspace/state.rs:63-92`, `src/model.rs:11-15`); if `focused` is absent (older replies) every workspace with a float shows the indicator. The workspaces error dot reads `status.last_error` (`src/app/app_loop/controls.rs:56-70`; failed window ops since PR #695, `src/app/app_loop/status_text.rs:100-119`), shows the message in a small hover tooltip until spaceman clears it or 30 s, and clears on the shared ticker (no faster polling). `gaps.top` (read-only from spaceman config, `top` else `outer` else 0) below bar height shows the far-right error badge once per (gap, height) for 30 s. |
+| 49 | Rules and privacy implementation (2026-12-21) | `[[rules]]` entries evaluate in order per display on the events their keys already have: power (`battery`/`ac` from IOKit power source), display (`builtin`/`external` from `CGDisplayIsBuiltin`), front app bundle id, and `privacy = true|false`; every key in `when` must match. Later matching rules override earlier `hide`/`show` for the same module. Names validate against built-in modules and `custom.<id>`. Hidden modules are removed before layout (`SectionBuilder`), so remaining pills keep layout order, section alignment, and gaps; a fully hidden group pill disappears. Privacy mode is manual only (decision 43). `rebar privacy on|off|toggle` sends `privacy <action>` over the owner-only `0600` Unix socket `~/Library/Caches/rebar/rebar.sock` (`ok\n<on|off>` / `error\n<message>`, same shape as spaceman's socket), and the right-click menu carries a Privacy mode checkbox. Privacy hides `now_playing`, the `front_app` name (icon stays), workspace app icons, and `[modules.custom.<id>]` with `private = true`; a faint `eye.slash` (`text_faint`) at the start of the right section marks the mode. |
 
 ## 4. Architecture
 
@@ -151,7 +152,7 @@ Path: `~/.config/rebar/config.toml` (or `$REBAR_CONFIG`). If the file is missing
 - Live reload on save (FSEvents, 150 ms debounce). If the new file is invalid, the error is logged, a small error badge shows at the bar's far right, and the last valid config stays live.
 - `rebar config check [path]` validates and exits non-zero on error.
 
-### 6.1 Full example (this is also the default)
+### 6.1 Full example (every value shown is the default, plus an example rule)
 
 ```toml
 version = 1
@@ -241,6 +242,11 @@ glyph = "│"
 # icon = "circle.fill"
 # format = "{text}"       # {text} is replaced by the value pushed with `rebar set`
 # private = false         # hidden in privacy mode
+
+# Context rules (SPEC §14.8): evaluated in order; all keys in `when` must match.
+# [[rules]]
+# when = { power = "battery" }
+# hide = ["cpu", "ram"]
 ```
 
 ### 6.2 Common per-module keys
@@ -314,6 +320,7 @@ rebar                     run the bar (what the login item starts)
 rebar config path|show|check [path]
 rebar init [--force]      write a fully commented default config (--force backs up to config.toml.bak)
 rebar reload              force config reload
+rebar privacy on|off|toggle   toggle privacy mode in the running bar (over ~/Library/Caches/rebar/rebar.sock)
 rebar doctor              checks: spaceman running? socket reachable? gaps.top ≥ bar height?
                           menu bar auto-hide on? config valid? current memory footprint
 rebar service install|uninstall|status    login item via LaunchAgent (~/Library/LaunchAgents/com.rebar.bar.plist)
@@ -463,7 +470,7 @@ Rules for every item: AppKit + Core Animation only, no new processes, no network
 - `rebar get <id>` prints the current values. Unknown id → `error`.
 
 ### 14.8 Rules and privacy mode
-- **Rules:** `[[rules]]` entries, evaluated in order, each with `when` and `hide` / `show` (module names). `when` keys (all must match): `power = "battery" | "ac"`, `display = "builtin" | "external"`, `app = "<bundle id>"` (front app), `privacy = true`. Re-evaluated only on the events those keys already have. Example: `{ when = { power = "battery" }, hide = ["cpu", "ram"] }`.
+- **Rules:** `[[rules]]` entries, evaluated in order, each with `when` and `hide` / `show` (module names). `when` keys (all must match): `power = "battery" | "ac"`, `display = "builtin" | "external"`, `app = "<bundle id>"` (front app), `privacy = true`. Re-evaluated only on the events those keys already have. Example: `[[rules]]` `when = { power = "battery" }` `hide = ["cpu", "ram"]`. Later matching rules override earlier ones; hidden modules are filtered before layout so remaining sections keep order, alignment, and gaps.
 - **Privacy mode:** hides `now_playing`, the `front_app` name (icon stays), workspace app icons, and `custom` modules with `private = true`; shows a faint `eye.slash` at the start of the right section. Toggled from the right-click menu or `rebar privacy on|off|toggle`. No automatic screen-sharing/recording signal ships: milestone 5 found no reliable in-process, permission-free API (§13, decision 43), so `privacy.auto` is removed and the manual toggle is the only control.
 
 ### 14.9 Settings window (decision 39)

@@ -13,13 +13,15 @@ final class BarController {
     private let powerSource = PowerSource()
     private let systemSource = SystemSource()
     private let netSource = NetSource()
-    private let ticker = Ticker()
+    let ticker = Ticker()
     let focusSource = FocusSource()
     let keyboardSource = KeyboardSource()
     var controlServer: ControlSocketServer?
     private let badges = SpacemanBadges()
+    let menuTarget = BarMenuTarget()
 
     var state = BarState()
+    var privacy = PrivacyState()
     private var displays: [DisplayInfo] = []
     private var lastAppliedResolved: ResolvedConfig?
     private var lastAppliedAppearance: ColorAppearance?
@@ -66,6 +68,10 @@ final class BarController {
             startControlServer()
         }
         registerObservers()
+        configureMenu()
+        renderer.onRightClick = { [weak self] event in
+            self?.presentContextMenu(with: event)
+        }
         store.onChange = { [weak self] in
             self?.updateFocusSource()
             self?.refreshGapWarning()
@@ -221,7 +227,7 @@ final class BarController {
                 appearance: appearance,
                 display: display
             )
-            let sections = Self.buildSections(layout: store.config.layout, context: context)
+            let sections = SectionBuilder.build(layout: store.config.layout, context: context)
             renderer.update(display: display, sections: sections, errorBadge: errorBadge)
         }
     }

@@ -12,7 +12,7 @@ enum ConfigSchema {
     )
 
     /// Table keys at the config root (their contents are leaf keys in other sections).
-    static let rootTableNames: Set<String> = ["bar", "pill", "layout", "modules", "themes"]
+    static let rootTableNames: Set<String> = ["bar", "pill", "layout", "modules", "rules", "themes"]
 
     /// Built-in theme names; any other name must be declared under `[themes.<name>]`.
     static let builtInThemes: [String] = ["system", "opencode", "carbonfox"]

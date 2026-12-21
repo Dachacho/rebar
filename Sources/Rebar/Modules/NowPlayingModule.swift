@@ -6,6 +6,7 @@ enum NowPlayingModule: BarModuleRenderer {
     static func render(_ context: ModuleContext) -> [RenderElement] {
         let cfg = context.config.modules.nowPlaying
         if ModuleSupport.hidden(cfg.common) { return [] }
+        if context.state.privacyMode { return [] }
         guard let info = context.state.nowPlaying else { return [] }
         if !cfg.sources.contains(info.source) { return [] }
         if !info.isPlaying && cfg.hideWhenPaused { return [] }

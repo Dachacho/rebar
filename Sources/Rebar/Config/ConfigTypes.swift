@@ -51,6 +51,33 @@ enum WifiShow: String, Sendable, Equatable, CaseIterable {
     case iconLabel = "icon+label"
 }
 
+// MARK: - Rules (SPEC §14.8)
+
+enum PowerCondition: String, Sendable, Equatable, CaseIterable {
+    case battery
+    case ac
+}
+
+enum DisplayCondition: String, Sendable, Equatable, CaseIterable {
+    case builtin
+    case external
+}
+
+/// One `[[rules]]` entry's `when` table. Every set key must match; unset keys are ignored.
+struct RuleCondition: Sendable, Equatable {
+    var power: PowerCondition?
+    var display: DisplayCondition?
+    var app: String?
+    var privacy: Bool?
+}
+
+/// Context rule evaluated in order; `hide` / `show` name modules (including `custom.<id>`).
+struct Rule: Sendable, Equatable {
+    var when: RuleCondition = RuleCondition()
+    var hide: [String] = []
+    var show: [String] = []
+}
+
 // MARK: - Bar / pill / layout
 
 struct BarConfig: Sendable, Equatable {
@@ -239,6 +266,7 @@ struct Config: Sendable, Equatable {
     var pill: PillConfig = PillConfig()
     var layout: LayoutConfig = LayoutConfig()
     var modules: ModuleConfigs = ModuleConfigs()
+    var rules: [Rule] = []
     var themes: [String: ThemeOverrides] = [:]
 }
 
@@ -249,4 +277,14 @@ enum ModuleNames {
         "cpu", "ram", "battery", "wifi", "separator", "spacer",
         "focus", "keyboard",
     ]
+
+    /// `custom.<id>` with a non-empty id.
+    static func isCustom(_ name: String) -> Bool {
+        guard name.hasPrefix("custom.") else { return false }
+        return name.count > "custom.".count
+    }
+
+    static func isKnown(_ name: String) -> Bool {
+        all.contains(name) || isCustom(name)
+    }
 }

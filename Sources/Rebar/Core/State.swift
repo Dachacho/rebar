@@ -19,6 +19,8 @@ struct BatteryInfo: Sendable, Equatable {
     var percent: Double
     var isPresent: Bool
     var isCharging: Bool
+    /// True while plugged into AC (or on a desktop with no battery); drives `power` rules.
+    var isOnAC: Bool = false
 }
 
 struct NetworkInfo: Sendable, Equatable {
@@ -118,6 +120,13 @@ struct BarState: Sendable, Equatable {
     var focus: FocusInfo?
     var keyboard: KeyboardInfo?
     var custom: [String: CustomModuleValue] = [:]
+    /// Privacy mode hides now playing, the front app name, workspace app icons, and private custom modules.
+    var privacyMode: Bool = false
+    /// Alias kept for privacy/rules call sites.
+    var customModules: [String: CustomModuleValue] {
+        get { custom }
+        set { custom = newValue }
+    }
 }
 
 /// Identity of a display, as used by the renderer and modules.
@@ -125,4 +134,6 @@ struct DisplayInfo: Sendable, Equatable, Hashable {
     var uuid: String
     var name: String
     var isMain: Bool
+    /// True for a built-in display (`CGDisplayIsBuiltin`), used by `display` rules.
+    var isBuiltin: Bool = false
 }

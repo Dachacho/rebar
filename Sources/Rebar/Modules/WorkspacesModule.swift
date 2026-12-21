@@ -129,7 +129,7 @@ enum WorkspacesModule: BarModuleRenderer {
                 RenderElement(.symbol("square.on.square", size: style.iconSize, color: ctx.tokens.textFaint), weight: style.weight)
             )
         }
-        let showIcons = cfg.appIcons == .all || (cfg.appIcons == .active && activeHere)
+        let showIcons = !ctx.state.privacyMode && (cfg.appIcons == .all || (cfg.appIcons == .active && activeHere))
         if showIcons, cfg.maxIcons > 0 {
             for app in apps.prefix(cfg.maxIcons) {
                 children.append(RenderElement(.appIcon(pid: app.pid, size: style.iconSize)))

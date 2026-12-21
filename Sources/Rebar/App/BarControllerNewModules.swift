@@ -78,6 +78,9 @@ extension BarController {
             }
             let value = state.custom[id] ?? CustomModuleValue()
             return .ok(ControlProtocol.encodeValue(value))
+        case .privacy(let action):
+            let on = applyPrivacy(action)
+            return .ok(on ? "on" : "off")
         }
     }
 }

@@ -21,6 +21,7 @@ enum ConfigSerializer {
             appendCustomModule(id: id, custom: custom, to: &lines)
         }
         appendThemes(config.themes, to: &lines)
+        appendRules(config.rules, to: &lines)
         return lines.joined(separator: "\n") + "\n"
     }
 
@@ -71,6 +72,31 @@ enum ConfigSerializer {
         lines.append(header)
         lines.append(contentsOf: fields)
     }
+
+
+    // MARK: Rules
+
+    private static func appendRules(_ rules: [Rule], to lines: inout [String]) {
+        for rule in rules {
+            lines.append("")
+            lines.append("[[rules]]")
+            let fields = conditionFields(rule.when)
+            lines.append("when = {\(fields.isEmpty ? "" : " " + fields.joined(separator: ", ") + " ")}")
+            if !rule.hide.isEmpty { lines.append("hide = \(ConfigTOML.stringArray(rule.hide))") }
+            if !rule.show.isEmpty { lines.append("show = \(ConfigTOML.stringArray(rule.show))") }
+        }
+    }
+
+    private static func conditionFields(_ condition: RuleCondition) -> [String] {
+        var fields: [String] = []
+        if let power = condition.power { fields.append("power = \(ConfigTOML.string(power.rawValue))") }
+        if let display = condition.display { fields.append("display = \(ConfigTOML.string(display.rawValue))") }
+        if let app = condition.app { fields.append("app = \(ConfigTOML.string(app))") }
+        if let privacy = condition.privacy { fields.append("privacy = \(ConfigTOML.bool(privacy))") }
+        return fields
+    }
+
+    // MARK: Themes
 
     private static func appendThemes(_ themes: [String: ThemeOverrides], to lines: inout [String]) {
         for name in themes.keys.sorted() {
