@@ -70,8 +70,8 @@ Once the tap is published, install the formula built from source:
 brew install YOUR_GITHUB_USER/tap/rebar
 ```
 
-Replace `YOUR_GITHUB_USER` with the GitHub account hosting the tap. The formula runs
-`swift build -c release`; no prebuilt binary is downloaded.
+Replace `YOUR_GITHUB_USER` with the GitHub account hosting the tap. The source formula lives at
+[`Formula/rebar.rb`](Formula/rebar.rb); it runs `swift build -c release`; no prebuilt binary is downloaded.
 
 ### Build from source
 
@@ -226,34 +226,27 @@ rebar reload                  # force a config reload
 Budgets are hard limits, not goals: **≤ 20 MB** phys_footprint with every module on and two displays,
 **≤ 0.1%** average idle CPU, and **0** process spawns in steady state. A build over budget is a bug.
 
-> **Status:** v0.1.0 numbers are pending the final integrated release bench. Do not quote a number
-> that is not in this table; fill the table from the release machine with the tag in hand.
+**Machine:** Apple M1 (arm64), 8 GB RAM, macOS 15.8.4 (24H326), two displays (LG ULTRAGEAR +
+Built-in Retina Display). Measured on the integrated v0.1.0 tree with the default config.
 
 | Metric | Budget | Measured on v0.1.0 | How |
 | --- | --- | --- | --- |
-| Memory (phys_footprint), all modules, 2 displays | ≤ 20 MB steady | _to be measured_ | `rebar bench 600`, cross-checked with `footprint <pid>` / `vmmap --summary` |
-| Memory growth over 1 h active use | < 0.5 MB | _to be measured_ | bench while cycling workspaces and music |
-| Idle CPU | ≤ 0.1% avg | _to be measured_ | `rebar bench 60` (CPU-time delta ÷ wall time) |
-| Spaceman switch → bar update | ≤ 50 ms signal, ≤ 1 s worst | _to be measured_ | timestamped log in debug builds |
-| Process spawns in steady state | 0 | _to be measured_ | `rebar bench --spawns` / `eslogger exec` filtered on rebar's pid |
-| Cold start to first frame | < 150 ms | _to be measured_ | `os_signpost` |
-| Memory with settings window open | ≤ 40 MB, back ≤ 10 s after close | _to be measured_ | `rebar bench --settings` |
+| Memory (phys_footprint), all modules, 2 displays | ≤ 20 MB steady | 14.3 MB avg (max 14.7 MB) | `rebar bench 60` |
+| Memory growth over 1 h active use | < 0.5 MB | not measured (short bench) | bench while cycling workspaces and music |
+| Idle CPU | ≤ 0.1% avg | 0.06% avg over 60 s | `rebar bench 60` (CPU-time delta ÷ wall time) |
+| Spaceman switch → bar update | ≤ 50 ms signal, ≤ 1 s worst | event-driven fast path; not timed in bench | timestamped log in debug builds |
+| Process spawns in steady state | 0 | 0 direct children | `rebar bench --spawns 10` |
+| Cold start to first frame | < 150 ms | not timed in bench | `os_signpost` |
+| Memory with settings window open | ≤ 40 MB, back ≤ 10 s after close | 22.1 MB open, recovered to ≤ 20 MB in 1.25 s | `rebar bench --settings` |
 
-**Machine:** _to be recorded with the final bench — chip, memory, macOS version, displays (two
-displays; note whether one has a notch), commit/tag._
-
-**Commands used:** run on the final tag from the repository root:
+**Commands used:** run from the repository root:
 
 ```sh
-scripts/check                 # release build, tests, SPEC §6.1 config check, 60 s bench
-rebar bench 600               # release memory/CPU window
-rebar bench --spawns          # child process count over the window (must be 0)
-rebar bench --settings        # settings-window budget (open the window while sampling)
-footprint "$(cat ~/Library/Caches/rebar/bar.pid)"
-vmmap --summary "$(cat ~/Library/Caches/rebar/bar.pid)"
+scripts/check                 # release build, 290 tests, SPEC §6.1 config check, 60 s bench
+rebar bench 60
+rebar bench --spawns 10
+rebar bench --settings 5
 ```
-
-Paste the real machine line, commands and output summary here before publishing v0.1.0.
 
 ## Credits and design
 

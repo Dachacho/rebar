@@ -3,7 +3,7 @@
 A tiny native macOS status bar built to sit on top of [spaceman](https://github.com/anomalyco/spaceman).
 One process, one TOML file, ≤ 20 MB with everything on.
 
-Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ items were checked against spaceman 0.3.11 and the rune theme; settled details are recorded in §3 and the sections they affect. Milestone 5 verified the remaining v0.1 unknowns (menu-bar signal, Focus source, screen-sharing signal, spaceman error wire format, bench vs `ps` CPU time); findings are in §13 and decisions 41–44.
+Status: **v0.1 implemented (milestones 0–14).** The milestone 0 _verify_ items were checked against spaceman 0.3.11 and the rune theme; settled details are recorded in §3 and the sections they affect. Milestone 5 verified the remaining v0.1 unknowns (menu-bar signal, Focus source, screen-sharing signal, spaceman error wire format, bench vs `ps` CPU time); findings are in §13 and decisions 41–44.
 
 ---
 
@@ -384,7 +384,7 @@ A build that goes over a budget is a bug, not a trade-off.
 
 ## 12. Milestones
 
-Status: milestones 0–4 are implemented (MVP). v0.1 is milestones 5–14, specified in §14. One milestone per task; each ends with `scripts/check`, dark + light snapshots and an updated SPEC (§6.1 example + `ConfigTests` copy for every new key, a decisions row for anything decided along the way).
+Status: milestones 0–14 are implemented for v0.1. One milestone per task; each ends with `scripts/check`, dark + light snapshots and an updated SPEC (§6.1 example + `ConfigTests` copy for every new key, a decisions row for anything decided along the way).
 
 0. **Verify** (no product code yet): learn the socket wire format from spaceman's source; confirm `workspace-state.json` changes on switch; confirm CWWiFiClient RSSI without Location; measure an empty AppKit panel's footprint to know the starting baseline.
 1. **Skeleton:** SwiftPM project, one panel per display, config loading/validation/live reload, `opencode` theme, clock module. Budget check.
@@ -491,7 +491,7 @@ Rules for every item: AppKit + Core Animation only, no new processes, no network
   - *Layout:* three lists (left / center / right); drag modules between them, drag to reorder, add from a list of unused modules, remove.
   - *Modules:* one form per module, generated from the schema (§14.10): toggles, steppers with ranges, pop-ups for enums, text fields for formats.
   - *Theme colors:* color wells for every token of the current theme (dark and light), writing `[themes.<name>]` overrides; "Reset" per token.
-  - *Rules & privacy:* list of rules (add/remove/edit), privacy auto toggle.
+  - *Rules & privacy:* list of rules (add/remove/edit). Privacy mode is manual only (decision 43).
   - *General:* start at login (`rebar service`), open config file, reveal in Finder, `doctor` results, version.
 - **Writes:** every change edits `config.toml` immediately (150 ms debounce) through the format-preserving editor; the bar reloads through the normal live-reload path, so what you see is the real bar. A hand edit while the window is open updates its controls.
 - **Format-preserving editor:** changes only the value span of the edited key; inserts a missing key at the end of its table (creating the table at the end of the file if needed, with the schema's one-line comment); removes a key by deleting its line; never reorders, reformats or drops comments; writes atomically to the symlink's target, keeping its permissions. Tests: an edit changes exactly the intended bytes; round trip of the SPEC example is byte-identical; comments and blank lines survive every operation.

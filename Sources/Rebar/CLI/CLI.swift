@@ -57,6 +57,8 @@ enum CLIUsage {
       rebar service install|uninstall|status
                                          manage the login item (LaunchAgent com.rebar.bar)
       rebar bench [--spawns] [seconds]   sample memory, CPU and child spawns of the running bar (default 60)
+      rebar bench --settings [seconds]   open settings, check <= 40 MB, close and check recovery
+      rebar settings                     open the settings window in the running bar
       rebar snapshot [--dark|--light] [--out DIR] [--delay S] [--notch]
                                          render each display's bar to PNG (default ./snapshots)
       rebar set <id> [text=…] [icon=…] [color=…] [hidden=true|false]
@@ -67,6 +69,7 @@ enum CLIUsage {
 
     BUDGETS
       memory <= 20 MB phys_footprint, idle CPU <= 0.1%
+      settings window <= 40 MB while open; back to <= 20 MB within 10 s after close
     """
 
     /// Prints a usage error to stderr and returns exit code 2.

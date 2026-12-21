@@ -1,14 +1,12 @@
 import AppKit
 import Foundation
 
-/// Rules & privacy section: privacy auto toggle and a list of `[[rules]]`
-/// entries with add/remove and detail editing.
+/// Rules & privacy section: a list of `[[rules]]` entries with add/remove and detail editing.
 @MainActor
 final class SettingsRulesView: SettingsSectionView, NSTableViewDataSource, NSTableViewDelegate {
     private weak var model: SettingsConfigModel?
     private let table = NSTableView()
     private let scroll = NSScrollView()
-    private let privacyCheck = NSButton(checkboxWithTitle: "Auto privacy mode while sharing or recording", target: nil, action: nil)
     private let addButton = NSButton(title: "Add rule", target: nil, action: nil)
     private let removeButton = NSButton(title: "Remove", target: nil, action: nil)
     private let powerPopup = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -39,9 +37,6 @@ final class SettingsRulesView: SettingsSectionView, NSTableViewDataSource, NSTab
 
     private func build() {
         addTitle("Rules & privacy")
-        privacyCheck.target = self
-        privacyCheck.action = #selector(privacyToggled)
-        addFullWidth(privacyCheck)
         addCaption("Privacy mode hides now_playing, front_app names, workspace app icons and private custom modules.")
 
         table.headerView = nil
@@ -126,10 +121,6 @@ final class SettingsRulesView: SettingsSectionView, NSTableViewDataSource, NSTab
         finishLayout()
     }
 
-    @objc private func privacyToggled() {
-        model?.setPrivacyAuto(privacyCheck.state == .on)
-    }
-
     private func commitEdit() {
         guard !updatingControls, editingEnabled, let model, selectedIndex >= 0, selectedIndex < model.rules.count else { return }
         var rule = model.rules[selectedIndex]
@@ -168,7 +159,6 @@ final class SettingsRulesView: SettingsSectionView, NSTableViewDataSource, NSTab
     override func refreshFromModel() {
         guard let model else { return }
         updatingControls = true
-        privacyCheck.state = model.privacy.auto ? .on : .off
         if selectedIndex >= model.rules.count { selectedIndex = model.rules.count - 1 }
         table.reloadData()
         if selectedIndex >= 0, selectedIndex < model.rules.count {
@@ -222,7 +212,6 @@ final class SettingsRulesView: SettingsSectionView, NSTableViewDataSource, NSTab
         for control in [powerPopup, displayPopup, privacyPopup, appField, hideField, showField] as [NSControl] {
             control.isEnabled = enabled
         }
-        privacyCheck.isEnabled = editingEnabled
         addButton.isEnabled = editingEnabled
         removeButton.isEnabled = enabled
     }

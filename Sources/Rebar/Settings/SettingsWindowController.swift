@@ -22,7 +22,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     private let bannerLabel = NSTextField(labelWithString: "")
     private let bannerButton = NSButton(title: "Open in editor", target: nil, action: nil)
     private var bannerTarget: AnyObject?
-    private var sections: [NSView] = []
+    private var sections: [NSView?] = Array(repeating: nil, count: 6)
     private var currentSection = 0
 
     init(path: URL = RebarPaths.configURL, watchingEnabled: Bool = true, writeDelay: TimeInterval = 0.15) {
@@ -70,7 +70,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     func windowWillClose(_ notification: Notification) {
         model.onChange = nil
         model.stop()
-        for section in sections {
+        for case let section? in sections {
             (section as? SettingsSectionControl)?.setEditingEnabled(false)
         }
         onClose?()
@@ -117,18 +117,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         bannerView.addSubview(bannerButton)
         rootView.addSubview(bannerView)
 
-        sections = [
-            SettingsLookView(model: model),
-            SettingsLayoutView(model: model),
-            SettingsModulesView(model: model),
-            SettingsThemeColorsView(model: model),
-            SettingsRulesView(model: model),
-            SettingsGeneralView(model: model),
-        ]
-        for section in sections {
-            section.isHidden = true
-            contentContainer.addSubview(section)
-        }
+        // Sections are built lazily when first selected; opening Look must not pay for
+        // TextKit/colour-well caches from every other section. Released with the window.
     }
 
     private func layoutContents() {
@@ -148,7 +138,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
             bannerView.frame = .zero
         }
         contentContainer.frame = NSRect(x: contentX, y: 0, width: contentWidth, height: size.height - bannerHeight)
-        for section in sections {
+        for case let section? in sections {
             section.frame = contentContainer.bounds
             section.needsLayout = true
         }
@@ -156,17 +146,40 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
 
     // MARK: - Sections
 
+    private func buildSection(_ index: Int) -> NSView? {
+        switch index {
+        case 0: return SettingsLookView(model: model)
+        case 1: return SettingsLayoutView(model: model)
+        case 2: return SettingsModulesView(model: model)
+        case 3: return SettingsThemeColorsView(model: model)
+        case 4: return SettingsRulesView(model: model)
+        case 5: return SettingsGeneralView(model: model)
+        default: return nil
+        }
+    }
+
+    private func sectionView(at index: Int) -> NSView? {
+        guard index >= 0, index < sections.count else { return nil }
+        if let existing = sections[index] { return existing }
+        guard let created = buildSection(index) else { return nil }
+        created.isHidden = true
+        created.frame = contentContainer.bounds
+        contentContainer.addSubview(created)
+        sections[index] = created
+        return created
+    }
+
     private func selectSection(_ index: Int) {
         guard index >= 0, index < sections.count else { return }
         currentSection = index
+        let selected = sectionView(at: index)
         for (offset, section) in sections.enumerated() {
-            section.isHidden = offset != index
+            section?.isHidden = offset != index
         }
-        let section = sections[index]
-        (section as? SettingsSectionControl)?.refreshFromModel()
-        (section as? SettingsSectionControl)?.setEditingEnabled(model.isEditingEnabled)
-        section.needsLayout = true
-        section.layoutSubtreeIfNeeded()
+        (selected as? SettingsSectionControl)?.refreshFromModel()
+        (selected as? SettingsSectionControl)?.setEditingEnabled(model.isEditingEnabled)
+        selected?.needsLayout = true
+        selected?.layoutSubtreeIfNeeded()
         layoutContents()
     }
 
@@ -182,7 +195,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     }
 
     private func refreshAllSections() {
-        for section in sections {
+        for case let section? in sections {
             (section as? SettingsSectionControl)?.setEditingEnabled(model.isEditingEnabled)
             (section as? SettingsSectionControl)?.refreshFromModel()
             section.needsLayout = true
@@ -193,12 +206,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     private func modelChanged() {
         updateBanner()
         let enabled = model.isEditingEnabled
-        for section in sections {
+        for case let section? in sections {
             (section as? SettingsSectionControl)?.setEditingEnabled(enabled)
         }
-        let section = sections[currentSection]
-        (section as? SettingsSectionControl)?.refreshFromModel()
-        section.needsLayout = true
+        if let section = sections[currentSection] {
+            (section as? SettingsSectionControl)?.refreshFromModel()
+            section.needsLayout = true
+        }
         layoutContents()
     }
 
