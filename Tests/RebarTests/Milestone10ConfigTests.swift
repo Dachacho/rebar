@@ -16,16 +16,11 @@ private func m10DecodeFailure(_ source: String) -> ConfigError? {
     version = 1
     [layout]
     left = ["custom.git", "clock"]
-    right = ["keyboard", "focus", "custom.battery"]
+    right = ["focus", "custom.battery"]
 
     [modules.focus]
     enabled = true
     color = "#112233"
-
-    [modules.keyboard]
-    format = "{name}"
-    hide_when_single = false
-    icon = "keyboard"
 
     [modules.custom.git]
     icon = "arrow.triangle.branch"
@@ -40,9 +35,6 @@ private func m10DecodeFailure(_ source: String) -> ConfigError? {
 
     #expect(config.modules.focus.enabled)
     #expect(config.modules.focus.common.color == ColorPair(both: RGBA(hex: "#112233") ?? .clear))
-    #expect(config.modules.keyboard.format == "{name}")
-    #expect(!config.modules.keyboard.hideWhenSingle)
-    #expect(config.modules.keyboard.common.icon == "keyboard")
 
     let git = try #require(config.modules.custom["git"])
     #expect(git.format == "git {text}")
@@ -56,31 +48,26 @@ private func m10DecodeFailure(_ source: String) -> ConfigError? {
     #expect(battery.common.paddingX == 4)
 
     #expect(config.layout.left == [.module("custom.git"), .module("clock")])
-    #expect(config.layout.right == [.module("keyboard"), .module("focus"), .module("custom.battery")])
+    #expect(config.layout.right == [.module("focus"), .module("custom.battery")])
 }
 
-@Test func m10ConfigDefaultsForFocusKeyboardAndCustom() throws {
+@Test func m10ConfigDefaultsForFocusAndCustom() throws {
     let config = try ConfigLoader.decode("version = 1\n")
     #expect(!config.modules.focus.enabled)
     #expect(config.modules.focus.common == CommonModuleConfig())
-    #expect(config.modules.keyboard.format == "{short}")
-    #expect(config.modules.keyboard.hideWhenSingle)
     #expect(config.modules.custom.isEmpty)
-    #expect(config.layout.right.contains(.module("keyboard")))
+    #expect(!config.layout.right.contains(.module("keyboard")))
     #expect(config.layout.right.contains(.module("focus")))
     let right = config.layout.right.map { $0.names }.flatMap { $0 }
-    let keyboard = try #require(right.firstIndex(of: "keyboard"))
     let focus = try #require(right.firstIndex(of: "focus"))
     let wifi = try #require(right.firstIndex(of: "wifi"))
-    #expect(keyboard < focus)
     #expect(focus < wifi)
 }
 
 @Test func m10ConfigValidatesNewKeysAndCustomIDs() throws {
     let failures: [(source: String, line: Int, message: String)] = [
         ("version = 1\n[modules.focus]\nenabled = \"yes\"\n", 3, "enabled"),
-        ("version = 1\n[modules.keyboard]\nformat = 3\n", 3, "format"),
-        ("version = 1\n[modules.keyboard]\nhide_when_single = 1\n", 3, "hide_when_single"),
+        ("version = 1\n[modules.keyboard]\nformat = \"{short}\"\n", 2, "keyboard"),
         ("version = 1\n[modules.custom.git]\nprivate = \"no\"\n", 3, "private"),
         ("version = 1\n[modules.custom.git]\nbogus = true\n", 3, "bogus"),
         ("version = 1\n[modules.custom.git]\nformat = 4\n", 3, "format"),
@@ -112,15 +99,13 @@ private func m10DecodeFailure(_ source: String) -> ConfigError? {
 @Test func m10SerializerRoundTripsNewModules() throws {
     let defaults = ConfigSerializer.toTOML(Config())
     #expect(defaults.contains("[modules.focus]"))
-    #expect(defaults.contains("[modules.keyboard]"))
+    #expect(!defaults.contains("[modules.keyboard]"))
     #expect(try ConfigLoader.decode(defaults) == Config())
     #expect(ConfigSerializer.toTOML(try ConfigLoader.decode(defaults)) == defaults)
 
     var config = Config()
     config.modules.focus.enabled = true
     config.modules.focus.common.icon = "moon.stars.fill"
-    config.modules.keyboard.format = "{name}"
-    config.modules.keyboard.hideWhenSingle = false
     config.modules.custom["git"] = CustomModuleConfig(
         format: "git {text}",
         isPrivate: true,
@@ -154,7 +139,6 @@ private func m10DecodeFailure(_ source: String) -> ConfigError? {
     let toml = String(afterStart[..<blockEnd.lowerBound])
     let config = try ConfigLoader.decode(toml)
     #expect(!config.modules.focus.enabled)
-    #expect(config.modules.keyboard.format == "{short}")
-    #expect(config.layout.right.contains(.module("keyboard")))
+    #expect(!config.layout.right.contains(.module("keyboard")))
     #expect(config.layout.right.contains(.module("focus")))
 }

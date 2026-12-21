@@ -269,12 +269,6 @@ struct FocusConfig: Sendable, Equatable {
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
-struct KeyboardConfig: Sendable, Equatable {
-    var format: String = ConfigSchema.defaultString("modules.keyboard.format")
-    var hideWhenSingle: Bool = ConfigSchema.defaultBool("modules.keyboard.hide_when_single")
-    var common: CommonModuleConfig = CommonModuleConfig()
-}
-
 struct CustomModuleConfig: Sendable, Equatable {
     var format: String = "{text}"
     var isPrivate: Bool = false
@@ -312,7 +306,6 @@ struct ModuleConfigs: Sendable, Equatable {
     var separator: SeparatorConfig = SeparatorConfig()
     var spacer: SpacerConfig = SpacerConfig()
     var focus: FocusConfig = FocusConfig()
-    var keyboard: KeyboardConfig = KeyboardConfig()
     var settings: SettingsConfig = SettingsConfig()
     /// `[modules.custom.<id>]`, keyed by validated id (decision 43).
     var custom: [String: CustomModuleConfig] = [:]
@@ -337,7 +330,7 @@ enum ModuleNames {
     static let all: [String] = [
         "workspaces", "front_app", "now_playing", "clock",
         "cpu", "ram", "battery", "wifi", "separator", "spacer",
-        "focus", "keyboard", "settings",
+        "focus", "settings",
     ]
 
     /// `custom.<id>` with a non-empty id.

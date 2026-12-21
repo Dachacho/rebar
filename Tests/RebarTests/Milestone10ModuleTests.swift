@@ -70,69 +70,6 @@ private func m10Text(_ element: RenderElement?) -> (text: String, color: ColorPa
     #expect(m10Symbol(elements.first)?.name == "moon.fill")
 }
 
-// MARK: - Keyboard
-
-@MainActor
-@Test func m10KeyboardModuleFormatsShortAndName() {
-    let info = KeyboardInfo(shortName: "RU", name: "Russian", enabledCount: 2)
-    var config = Config()
-    config.modules.keyboard.format = "{name} ({short})"
-    let state = BarState(keyboard: info)
-    let ctx = m10Context(config: config, state: state)
-    let elements = KeyboardModule.render(ctx)
-    #expect(elements.count == 1)
-    #expect(m10Text(elements.first)?.text == "Russian (RU)")
-    #expect(m10Text(elements.first)?.color == ctx.tokens.text)
-
-    config.modules.keyboard.format = "{short}"
-    #expect(m10Text(KeyboardModule.render(m10Context(config: config, state: state)).first)?.text == "RU")
-    #expect(KeyboardModule.render(m10Context(config: config, state: BarState())).isEmpty)
-
-    config.modules.keyboard.common.hidden = true
-    #expect(KeyboardModule.render(m10Context(config: config, state: state)).isEmpty)
-}
-
-@MainActor
-@Test func m10KeyboardHidesWhenSingleSource() {
-    let single = BarState(keyboard: KeyboardInfo(shortName: "ABC", name: "ABC", enabledCount: 1))
-    let multiple = BarState(keyboard: KeyboardInfo(shortName: "RU", name: "Russian", enabledCount: 2))
-    let defaultConfig = Config()
-    #expect(KeyboardModule.render(m10Context(config: defaultConfig, state: single)).isEmpty)
-    #expect(KeyboardModule.render(m10Context(config: defaultConfig, state: multiple)).count == 1)
-
-    var config = Config()
-    config.modules.keyboard.hideWhenSingle = false
-    #expect(KeyboardModule.render(m10Context(config: config, state: single)).count == 1)
-}
-
-@MainActor
-@Test func m10KeyboardEngineDispatches() {
-    let state = BarState(keyboard: KeyboardInfo(shortName: "US", name: "U.S.", enabledCount: 2))
-    let elements = ModuleEngine.render(name: "keyboard", context: m10Context(state: state))
-    #expect(m10Text(elements.first)?.text == "US")
-}
-
-@Test func m10KeyboardShortNameRules() {
-    #expect(KeyboardSource.shortName(name: "U.S.", sourceID: "com.apple.keylayout.US", languages: ["en"]) == "US")
-    #expect(KeyboardSource.shortName(name: "ABC", sourceID: "com.apple.keylayout.ABC", languages: ["en"]) == "ABC")
-    #expect(KeyboardSource.shortName(name: "Russian", sourceID: "com.apple.keylayout.Russian", languages: ["ru"]) == "RU")
-    #expect(KeyboardSource.shortName(name: "Georgian – QWERTY", sourceID: "com.apple.keylayout.Georgian-QWERTY", languages: ["ka"]) == "KA")
-    #expect(KeyboardSource.shortName(name: "British", sourceID: "com.apple.keylayout.British", languages: ["en-GB"]) == "EN")
-    #expect(KeyboardSource.shortName(name: "ABC", sourceID: "com.apple.keylayout.US", languages: ["en"]) == "ABC")
-    #expect(KeyboardSource.shortName(name: "", sourceID: "com.apple.keylayout.US", languages: []) == "US")
-    #expect(KeyboardSource.shortName(name: "Unknown", sourceID: "com.apple.keylayout.Unknown", languages: []) == "UNK")
-}
-
-@Test func m10KeyboardSourceReadsCurrentInputSource() {
-    let info = KeyboardSource.readCurrent()
-    #expect(info != nil)
-    if let info {
-        #expect(!info.shortName.isEmpty)
-        #expect(!info.name.isEmpty)
-        #expect(info.enabledCount >= 1)
-    }
-}
-
 // MARK: - Custom modules
 
 @MainActor

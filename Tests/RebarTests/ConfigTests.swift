@@ -4,6 +4,7 @@ import Testing
 
 private let configSpecExample = """
 version = 1
+
 theme = "opencode"        # opencode (Anomaly) | system (macOS menu bar) | carbonfox | <name of a [themes.<name>] table>
 appearance = "auto"       # auto | dark | light
 
@@ -19,6 +20,7 @@ font_size = 13            # macOS menu bar size
 font_weight = "regular"   # regular | medium | semibold | bold; one weight for everything
 icon_size = 16            # Anomaly METRICS.icon
 blur      = true          # system blur behind a solid bar, like the menu bar
+
 # Module boxes (style = "pills") and the active-workspace capsule.
 [pill]
 height    = 22
@@ -27,12 +29,12 @@ padding_x = 0
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.
-# Also available: "separator", "spacer", "focus", "keyboard", and "custom.<id>" for a [modules.custom.<id>] slot.
+# Also available: "separator", "spacer", "focus", and "custom.<id>" for a [modules.custom.<id>] slot.
 # A nested array shares one pill, e.g. ["cpu", "ram"].
 [layout]
 left   = ["workspaces", "now_playing"]
 center = []
-right  = ["front_app", "cpu", "ram", "keyboard", "focus", "wifi", "battery", "clock", "settings"]
+right  = ["front_app", "cpu", "ram", "focus", "wifi", "battery", "clock", "settings"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
@@ -46,32 +48,34 @@ scroll    = true          # scroll wheel → next/prev
 [modules.front_app]
 icon      = false         # true = app icon before the name
 max_chars = 40
+
 [modules.now_playing]
 sources   = ["spotify", "music"]
 format    = "{artist} – {title}"
 max_chars = 35
 hide_when_paused = true
 icon      = "music.note"
+
 [modules.clock]
 format = "%H:%M"          # strftime, drawn in `text`
 date   = "%a %d"          # strftime, drawn first in `text_muted`; "" hides it; icon = "calendar" adds an icon
+first_weekday = "locale"  # locale (system) | monday | sunday | tuesday | wednesday | thursday | friday | saturday
 
 [modules.cpu]
 format   = "CPU {value}%"
 interval = 10
+
 [modules.ram]
 format   = "RAM {value}%"
 interval = 10
+
 [modules.battery]
 format             = "{percent}%"
 low_threshold      = 20   # below this → warning color
 critical_threshold = 10   # below this → danger color
+
 [modules.wifi]
 show = "icon"             # icon | icon+label   (label = "online"/"offline")
-
-[modules.keyboard]
-format = "{short}"        # {short} = US, ABC, RU; {name} also available
-hide_when_single = true   # hide when only one input source is enabled
 
 [modules.focus]
 enabled = false           # off by default: Focus database needs Full Disk Access
@@ -89,6 +93,7 @@ glyph = "│"
 # format = "{text}"       # {text} is replaced by the value pushed with `rebar set`
 # private = false         # hidden in privacy mode
 
+# Context rules (SPEC §14.8): evaluated in order; all keys in `when` must match.
 # [[rules]]
 # when = { power = "battery" }
 # hide = ["cpu", "ram"]
@@ -120,7 +125,7 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     #expect(config.appearance == .auto)
     #expect(config.layout.left == [.module("workspaces"), .module("now_playing")])
     #expect(config.layout.center.isEmpty)
-    #expect(config.layout.right == [.module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"), .module("focus"), .module("wifi"), .module("battery"), .module("clock"), .module("settings")])
+    #expect(config.layout.right == [.module("front_app"), .module("cpu"), .module("ram"), .module("focus"), .module("wifi"), .module("battery"), .module("clock"), .module("settings")])
     #expect(config.modules.workspaces == WorkspacesConfig())
     #expect(config.modules.workspaces.click == .switch)
     #expect(config.modules.workspaces.scroll == true)
@@ -139,8 +144,6 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     #expect(config.modules.ram.format == "RAM {value}%")
     #expect(config.modules.battery.lowThreshold == 20)
     #expect(config.modules.wifi.show == .icon)
-    #expect(config.modules.keyboard.format == "{short}")
-    #expect(config.modules.keyboard.hideWhenSingle)
     #expect(!config.modules.focus.enabled)
     #expect(config.modules.custom.isEmpty)
     #expect(config.modules.separator.glyph == "│")
@@ -150,13 +153,13 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
 @Test func defaultLayoutIncludesWifi() throws {
     let config = Config()
     let expected: [LayoutSlot] = [
-        .module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"),
+        .module("front_app"), .module("cpu"), .module("ram"),
         .module("focus"), .module("wifi"), .module("battery"), .module("clock"),
         .module("settings"),
     ]
     #expect(config.layout.right == expected)
     let serialized = ConfigSerializer.toTOML(config)
-    #expect(serialized.contains("right = [\"front_app\", \"cpu\", \"ram\", \"keyboard\", \"focus\", \"wifi\", \"battery\", \"clock\", \"settings\"]"))
+    #expect(serialized.contains("right = [\"front_app\", \"cpu\", \"ram\", \"focus\", \"wifi\", \"battery\", \"clock\", \"settings\"]"))
     #expect(try ConfigLoader.decode(serialized).layout == config.layout)
 }
 

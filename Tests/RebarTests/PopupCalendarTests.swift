@@ -167,7 +167,6 @@ private func calendarPopupDocument() -> PopupDocument {
     #expect(ModuleClickResolver.destination(module: "battery", action: nil) == .popup(.battery))
     #expect(ModuleClickResolver.destination(module: "wifi", action: nil) == .open(ModuleClickResolver.wifiSettingsTarget))
     #expect(ModuleClickResolver.destination(module: "focus", action: nil) == .open(ModuleClickResolver.focusSettingsTarget))
-    #expect(ModuleClickResolver.destination(module: "keyboard", action: nil) == .open(ModuleClickResolver.keyboardSettingsTarget))
     #expect(ModuleClickResolver.destination(module: "front_app", action: nil) == .none)
     #expect(ModuleClickResolver.destination(module: "clock", action: Optional(ModuleClickAction.none)) == .none)
     #expect(ModuleClickResolver.destination(module: "clock", action: .open("/tmp/x")) == .open("/tmp/x"))

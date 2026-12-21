@@ -15,7 +15,6 @@ final class BarController {
     private let netSource = NetSource()
     let ticker = Ticker()
     let focusSource = FocusSource()
-    let keyboardSource = KeyboardSource()
     var controlServer: ControlSocketServer?
     private let badges = SpacemanBadges()
     let popupHost = PopupHost()
@@ -136,7 +135,7 @@ final class BarController {
         mediaSource.stop()
         powerSource.stop()
         netSource.stop()
-        stopFocusAndKeyboardSources()
+        stopFocusSources()
         stopControlServer()
         removeObservers()
         PidFile.removeIfOwned()
@@ -176,7 +175,7 @@ final class BarController {
             self.ticker.wake()
         })
 
-        startFocusAndKeyboardSources()
+        startFocusSources()
     }
 
     private func startProviderStream() {

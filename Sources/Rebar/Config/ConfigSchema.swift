@@ -161,7 +161,7 @@ enum ConfigSchema {
             layoutSection("layout.center", .layout, \Config.layout.center,
                 default: [], doc: "modules drawn in the center (moved aside for a notch)"),
             layoutSection("layout.right", .layout, \Config.layout.right,
-                default: [.module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"), .module("focus"), .module("wifi"), .module("battery"), .module("clock"), .module("settings")],
+                default: [.module("front_app"), .module("cpu"), .module("ram"), .module("focus"), .module("wifi"), .module("battery"), .module("clock"), .module("settings")],
                 doc: "modules drawn on the right, in order"),
         ]
 
@@ -294,13 +294,6 @@ enum ConfigSchema {
                 bool("modules.focus.enabled", .module(name), \Config.modules.focus.enabled, default: false,
                     doc: "enable the Focus indicator (reads ~/Library/DoNotDisturb/DB; needs Full Disk Access)"),
             ]
-        case "keyboard":
-            return [
-                string("modules.keyboard.format", .module(name), \Config.modules.keyboard.format, default: "{short}",
-                    doc: "input source format: {short} (US, ABC, RU) or {name}"),
-                bool("modules.keyboard.hide_when_single", .module(name), \Config.modules.keyboard.hideWhenSingle, default: true,
-                    doc: "hide when only one input source is enabled"),
-            ]
         default:
             return []
         }
@@ -321,7 +314,6 @@ enum ConfigSchema {
         case "separator": base = \Config.modules.separator.common
         case "spacer": base = \Config.modules.spacer.common
         case "focus": base = \Config.modules.focus.common
-        case "keyboard": base = \Config.modules.keyboard.common
         case "settings": base = \Config.modules.settings.common
         default: base = \Config.modules.spacer.common
         }

@@ -1,24 +1,18 @@
 import Foundation
 
-/// Milestone 10 wiring for the bar: Focus/keyboard sources and the control socket.
+/// Milestone 10 wiring for the bar: the Focus source and the control socket.
 @MainActor
 extension BarController {
     // MARK: - Sources
 
-    func startFocusAndKeyboardSources() {
-        keyboardSource.start { [weak self] info in
-            guard let self, info != self.state.keyboard else { return }
-            self.state.keyboard = info
-            self.renderAll()
-        }
+    func startFocusSources() {
         if store.config.modules.focus.enabled {
             startFocusSource()
         }
     }
 
-    func stopFocusAndKeyboardSources() {
+    func stopFocusSources() {
         focusSource.stop()
-        keyboardSource.stop()
     }
 
     private func startFocusSource() {

@@ -101,13 +101,6 @@ struct FocusInfo: Sendable, Equatable {
     var symbol: String?
 }
 
-/// Selected keyboard input source plus the number of enabled sources.
-struct KeyboardInfo: Sendable, Equatable {
-    var shortName: String
-    var name: String
-    var enabledCount: Int
-}
-
 /// Everything the modules need to render one frame.
 struct BarState: Sendable, Equatable {
     var workspace: WorkspaceSnapshot = .unavailable
@@ -118,7 +111,6 @@ struct BarState: Sendable, Equatable {
     var battery: BatteryInfo?
     var network: NetworkInfo = NetworkInfo(isConnected: false, rssi: nil)
     var focus: FocusInfo?
-    var keyboard: KeyboardInfo?
     var custom: [String: CustomModuleValue] = [:]
     /// Privacy mode hides now playing, the front app name, workspace app icons, and private custom modules.
     var privacyMode: Bool = false

@@ -26,7 +26,7 @@ and a live config edit. Capture instructions live in [docs/media/README.md](docs
   process). Occupied workspaces plus the active one, app icons on the active capsule, floating and
   paused state, and a neutral danger badge for config or spaceman errors.
 - **Modules:** `workspaces`, `front_app`, `now_playing`, `clock`, `cpu`, `ram`, `battery`, `wifi`,
-  `focus`, `keyboard`, `custom.<id>`, `separator`, `spacer` and `settings`. Empty modules hide
+  `focus`, `custom.<id>`, `separator`, `spacer` and `settings`. Empty modules hide
   themselves; no battery or nothing playing just disappears.
 - **Interaction:** click and scroll workspaces, hover/pressed capsules, a 0.18 s capsule glide
   (instant with *Reduce motion*), `on_click` actions and a right-click menu.
@@ -139,7 +139,7 @@ border    = false
 [layout]                  # left-to-right as drawn; a nested array shares one pill
 left   = ["workspaces", "now_playing"]
 center = []
-right  = ["front_app", "cpu", "ram", "keyboard", "focus", "wifi", "battery", "clock", "settings"]
+right  = ["front_app", "cpu", "ram", "focus", "wifi", "battery", "clock", "settings"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all

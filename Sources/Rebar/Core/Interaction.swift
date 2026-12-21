@@ -21,7 +21,6 @@ enum ClickActionResolver {
     /// macOS System Settings deep links (permission-free URLs opened with `NSWorkspace`).
     static let wifiSettingsTarget = "x-apple.systempreferences:com.apple.wifi-settings-extension"
     static let focusSettingsTarget = "x-apple.systempreferences:com.apple.Focus-Settings.extension"
-    static let keyboardSettingsTarget = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
 
     static func defaultAction(for module: String, config: Config) -> ClickAction {
         switch module {
@@ -31,8 +30,6 @@ enum ClickActionResolver {
             return .open(wifiSettingsTarget)
         case "focus":
             return .open(focusSettingsTarget)
-        case "keyboard":
-            return .open(keyboardSettingsTarget)
         case "clock", "cpu", "ram", "battery":
             return .popup
         case "settings":

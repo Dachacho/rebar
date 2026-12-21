@@ -10,7 +10,6 @@ import Testing
     #expect(ClickActionResolver.action(for: "workspaces", config: config) == .switchWorkspace)
     #expect(ClickActionResolver.action(for: "wifi", config: config) == .open(ClickActionResolver.wifiSettingsTarget))
     #expect(ClickActionResolver.action(for: "focus", config: config) == .open(ClickActionResolver.focusSettingsTarget))
-    #expect(ClickActionResolver.action(for: "keyboard", config: config) == .open(ClickActionResolver.keyboardSettingsTarget))
     #expect(ClickActionResolver.action(for: "front_app", config: config) == .none)
     #expect(ClickActionResolver.action(for: "now_playing", config: config) == .none)
     #expect(ClickActionResolver.action(for: "separator", config: config) == .none)

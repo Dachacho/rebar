@@ -52,7 +52,6 @@ enum ClickTarget: Sendable, Equatable {
 enum ModuleClickResolver {
     static let wifiSettingsTarget = "x-apple.systempreferences:com.apple.wifi-settings-extension"
     static let focusSettingsTarget = "x-apple.systempreferences:com.apple.Focus-Settings.extension"
-    static let keyboardSettingsTarget = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
 
     static func destination(module: String, action: ModuleClickAction?) -> ClickDestination {
         switch action ?? .defaultAction {
@@ -65,7 +64,7 @@ enum ModuleClickResolver {
         }
     }
 
-    /// Default actions: clock/cpu/ram/battery open popups; wifi/focus/keyboard open
+    /// Default actions: clock/cpu/ram/battery open popups; wifi/focus open
     /// their System Settings pane; everything else does nothing.
     static func defaultDestination(for module: String) -> ClickDestination {
         switch module {
@@ -75,7 +74,6 @@ enum ModuleClickResolver {
         case "battery": return .popup(.battery)
         case "wifi": return .open(wifiSettingsTarget)
         case "focus": return .open(focusSettingsTarget)
-        case "keyboard": return .open(keyboardSettingsTarget)
         default: return .none
         }
     }
