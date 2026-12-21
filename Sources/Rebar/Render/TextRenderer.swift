@@ -86,8 +86,8 @@ final class TextRenderer {
         return measured
     }
 
-    /// Draws `text` with its baseline centered vertically on `centerY`, aligned to the
-    /// display's physical pixel grid so 1× (non-Retina) displays stay crisp.
+    /// Draws `text` optically centered on `centerY` (cap height, so digits line up with
+    /// icons), aligned to the display's physical pixel grid so 1× displays stay crisp.
     func draw(
         _ text: String,
         font: ResolvedFont,

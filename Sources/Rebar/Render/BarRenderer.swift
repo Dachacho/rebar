@@ -340,7 +340,9 @@ final class BarRenderer {
                 entry.layers[key] = created
                 layer = created
                 isNew = true
-                if !Motion.reduceMotion { created.add(Self.appearFade, forKey: "appear") }
+                if Self.motionEnabled {
+                    created.add(Self.makeAppearFade(), forKey: "appear")
+                }
             }
 
             if isNew || redrawAll {

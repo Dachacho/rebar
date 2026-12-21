@@ -315,8 +315,11 @@ func wifiUsesGlyphAndCustomIcon() {
 
     config.modules.wifi.common.iconGlyph = nil
     config.modules.wifi.common.icon = "antenna.radiowaves.left.and.right"
+    config.modules.wifi.common.fontWeight = .bold
     let customCtx = moduleBContext(config: config, state: state)
-    #expect(moduleBSymbol(WifiModule.render(customCtx).first)?.name == "antenna.radiowaves.left.and.right")
+    let custom = WifiModule.render(customCtx)
+    #expect(moduleBSymbol(custom.first)?.name == "antenna.radiowaves.left.and.right")
+    #expect(custom.first?.weight == .bold)
 }
 
 @Test @MainActor

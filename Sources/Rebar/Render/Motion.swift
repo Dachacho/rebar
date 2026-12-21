@@ -1,16 +1,24 @@
 import AppKit
 import QuartzCore
 
-/// rebar's motion vocabulary (SPEC §14): appear fade, capsule glide and menu-reveal
-/// fade. Everything is instant when *Reduce Motion* is on.
+/// rebar's only motion (SPEC decision 31): newly appearing pills fade in once over 0.15 s.
+/// State changes are instant; nothing loops, so idle CPU stays at zero. Motion is instant
+/// when the system *Reduce motion* setting is on (SPEC §14).
 extension BarRenderer {
-    static let appearFade: CABasicAnimation = {
+    static var motionEnabled: Bool {
+        !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// A fresh animation per layer: Core Animation does not promise shared instances are safe
+    /// to add to several layers at once.
+    static func makeAppearFade() -> CABasicAnimation {
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 0
         fade.toValue = 1
         fade.duration = 0.15
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         return fade
-    }()
+    }
 }
 
 enum Motion {

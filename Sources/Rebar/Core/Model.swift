@@ -89,7 +89,7 @@ struct ResolvedFont: Sendable, Equatable, Hashable {
 
 // MARK: - Theme tokens
 
-/// The 13 theme roles from SPEC §7.
+/// The theme roles from SPEC §7.
 struct ThemeTokens: Sendable, Equatable {
     var barBg: ColorPair
     /// Hairline along the bar's bottom edge (`style = "solid"`); clear hides it.

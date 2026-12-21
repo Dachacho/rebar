@@ -25,8 +25,9 @@ enum WorkspacesModule: BarModuleRenderer {
             makeChip(id: id, apps: occupied[id] ?? [], cfg: cfg, style: style, snapshot: snapshot, ctx: context)
         }
 
-        // One visible gap everywhere: 12 pt between digits and between the active capsule's
-        // edge and its neighbours (4 inner gap + 4 space + 4 inner gap). Only the capsule is padded.
+        // Decision 33: one 12 pt slot gap everywhere (4 inner gap + 4 space + 4 inner gap).
+        // Only the active capsule is padded (6 pt per side), so its edge sits 12 pt from a
+        // neighbour's digit while unselected digits are 12 pt apart.
         var elements: [RenderElement] = []
         for (index, chip) in chips.enumerated() {
             if index > 0 { elements.append(RenderElement(.space(4))) }

@@ -24,7 +24,12 @@ enum WifiModule: BarModuleRenderer {
         } else {
             let symbol = cfg.common.icon ?? defaultSymbol
             if !symbol.isEmpty {
-                elements.append(RenderElement(.symbol(symbol, size: style.iconSize, color: iconColor)))
+                elements.append(
+                    RenderElement(
+                        .symbol(symbol, size: style.iconSize, color: iconColor),
+                        weight: style.weight
+                    )
+                )
             }
         }
 
