@@ -30,30 +30,43 @@ enum SettingsProcess {
 
     // MARK: - Bar side
 
-    @MainActor private static var launched: Process?
-
-    /// Brings an open settings window forward, or launches `rebar settings`.
+    /// Brings an open settings window forward, or starts `rebar settings`.
+    /// `posix_spawn`, not Foundation's `Process`: no monitoring machinery stays in the bar.
+    /// The bar ignores SIGCHLD (`ignoreChildExits`), so the kernel reaps the child and no
+    /// zombie is left when the window closes.
     @MainActor static func open() {
         if let pid = runningPID() {
             NSRunningApplication(processIdentifier: pid)?.activate()
             return
         }
-        guard let executable = Bundle.main.executableURL else {
+        guard let executable = Bundle.main.executablePath else {
             Log.settings.error("cannot locate the rebar executable to open settings")
             return
         }
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = ["settings"]
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            launched = process
-        } catch {
-            Log.settings.error("cannot launch settings: \(error.localizedDescription, privacy: .public)")
+        var pid: pid_t = 0
+        let argv: [UnsafeMutablePointer<CChar>?] = [strdup(executable), strdup("settings"), nil]
+        defer { argv.forEach { free($0) } }
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        for fd in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] {
+            posix_spawn_file_actions_addopen(&actions, fd, "/dev/null", fd == STDIN_FILENO ? O_RDONLY : O_WRONLY, 0)
         }
+        // Only the three descriptors opened above reach the child: never the control socket,
+        // its open connections or the bar lock (POSIX_SPAWN_CLOEXEC_DEFAULT is Apple's flag).
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSID))
+        let status = posix_spawn(&pid, executable, &actions, &attributes, argv, environ)
+        if status != 0 {
+            Log.settings.error("cannot launch settings: \(String(cString: strerror(status)), privacy: .public)")
+        }
+    }
+
+    /// Called once when the bar starts: its only children (`rebar settings`) are reaped by the kernel.
+    static func ignoreChildExits() {
+        signal(SIGCHLD, SIG_IGN)
     }
 
     /// Closes an open settings window; its SIGTERM handler flushes pending edits first.

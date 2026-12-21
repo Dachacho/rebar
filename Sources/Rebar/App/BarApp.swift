@@ -10,6 +10,7 @@ func runBar() -> Never {
         FileHandle.standardError.write(Data("rebar: a bar is already running (see `rebar doctor`)\n".utf8))
         exit(0)
     }
+    SettingsProcess.ignoreChildExits()
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let delegate = BarAppDelegate()
