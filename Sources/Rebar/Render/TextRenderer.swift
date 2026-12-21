@@ -86,23 +86,30 @@ final class TextRenderer {
         return measured
     }
 
-    /// Draws `text` with its baseline centered vertically on `centerY`.
+    /// Draws `text` with its baseline centered vertically on `centerY`, aligned to the
+    /// display's physical pixel grid so 1× (non-Retina) displays stay crisp.
     func draw(
         _ text: String,
         font: ResolvedFont,
         color: RGBA,
         x: Double,
         centerY: Double,
+        scale: Double = 2,
         in context: CGContext
     ) {
         guard !text.isEmpty else { return }
         let ctFont = ctFont(for: font)
         let line = cachedLine(for: text, font: font, color: color)
+        let s = CGFloat(max(scale, 1))
         // Optical centering: capitals and digits sit centered, not the full line box.
-        let baseline = CGFloat(centerY) - CTFontGetCapHeight(ctFont) / 2
+        let rawBaseline = CGFloat(centerY) - CTFontGetCapHeight(ctFont) / 2
+        let alignedX = (CGFloat(x) * s).rounded() / s
+        let alignedY = (rawBaseline * s).rounded() / s
         context.saveGState()
+        context.setAllowsFontSubpixelPositioning(scale > 1)
+        context.setShouldSubpixelPositionFonts(scale > 1)
         context.textMatrix = .identity
-        context.textPosition = CGPoint(x: CGFloat(x), y: baseline)
+        context.textPosition = CGPoint(x: alignedX, y: alignedY)
         CTLineDraw(line, context)
         context.restoreGState()
     }

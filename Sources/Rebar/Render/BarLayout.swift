@@ -285,12 +285,7 @@ enum BarLayout {
 // MARK: - Element painting
 
 private func makeSlotCGColor(_ color: RGBA) -> CGColor {
-    CGColor(
-        srgbRed: CGFloat(color.r),
-        green: CGFloat(color.g),
-        blue: CGFloat(color.b),
-        alpha: CGFloat(color.a)
-    )
+    CGColor(srgbRed: CGFloat(color.r), green: CGFloat(color.g), blue: CGFloat(color.b), alpha: CGFloat(color.a))
 }
 
 /// Draws laid-out pill elements in pill-layer coordinates (origin bottom-left, y up).
@@ -329,9 +324,9 @@ struct ElementPainter {
         for item in elements {
             switch item.element.content {
             case .text(let string, font: let font, color: let color):
-                text.draw(string, font: font, color: color.resolve(appearance), x: item.contentX, centerY: centerY, in: context)
+                text.draw(string, font: font, color: color.resolve(appearance), x: item.contentX, centerY: centerY, scale: scale, in: context)
             case .glyph(let string, font: let font, color: let color):
-                text.draw(string, font: font, color: color.resolve(appearance), x: item.contentX, centerY: centerY, in: context)
+                text.draw(string, font: font, color: color.resolve(appearance), x: item.contentX, centerY: centerY, scale: scale, in: context)
             case .symbol(let name, size: let size, color: let color):
                 if let image = icons.symbol(
                     name,
@@ -389,9 +384,12 @@ struct ElementPainter {
 
     private func drawImage(_ image: CGImage, x: Double, size: Double, centerY: Double, in context: CGContext) {
         guard size > 0 else { return }
+        let s = max(scale, 1)
+        let alignedX = (x * s).rounded() / s
+        let alignedY = ((centerY - size / 2) * s).rounded() / s
         context.saveGState()
         context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: x, y: centerY - size / 2, width: size, height: size))
+        context.draw(image, in: CGRect(x: alignedX, y: alignedY, width: size, height: size))
         context.restoreGState()
     }
 }

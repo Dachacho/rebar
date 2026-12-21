@@ -298,7 +298,13 @@ final class BarRenderer {
                 applyPillStyle(layer: layer, barStyle: bar.style, item: item, tokens: tokens, appearance: appearance, scale: scale)
             }
 
-            let targetFrame = item.frame
+            let s = CGFloat(max(scale, 1))
+            let targetFrame = CGRect(
+                x: (item.frame.origin.x * s).rounded() / s,
+                y: (item.frame.origin.y * s).rounded() / s,
+                width: ceil(item.frame.width * s) / s,
+                height: ceil(item.frame.height * s) / s
+            )
             let previousSize = layer.bounds.size
             if layer.frame != targetFrame { layer.frame = targetFrame }
             let sizeChanged = previousSize != targetFrame.size
