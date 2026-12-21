@@ -147,11 +147,6 @@ private func writeConfig(_ text: String, to url: URL) throws {
     #expect(model.source.contains("left = [\"clock\"]"))
     #expect(model.source.contains("right = [[\"cpu\", \"ram\"], \"settings\"]"))
 
-    model.setPrivacyAuto(false)
-    #expect(model.privacy.auto == false)
-    #expect(model.source.contains("[privacy]"))
-    #expect(model.source.contains("auto = false"))
-
     model.addRule()
     #expect(model.rules.count == 1)
     #expect(model.source.contains("[[rules]]"))
@@ -178,6 +173,5 @@ private func writeConfig(_ text: String, to url: URL) throws {
     #expect(!model.source.contains("\n[[rules]]"))
     #expect(model.source.contains("# top comment"))
     #expect(model.source.contains("# layout comment"))
-    let parsedFinal = try TOMLParser.parse(model.source)
-    #expect(ConfigRules.parse(parsedFinal).privacy.auto == false)
+    #expect(ConfigRules.parse(try TOMLParser.parse(model.source)).isEmpty)
 }

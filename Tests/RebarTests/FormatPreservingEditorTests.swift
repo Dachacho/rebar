@@ -92,13 +92,14 @@ private enum EditorTestError: Error { case missingSpecBlock }
 @Test func editorInsertCreatesMissingTableAtEndWithSchemaComment() throws {
     let source = "version = 1\n\n# keep me\n[bar]\nheight = 28\n"
     var editor = FormatPreservingEditor(source: source)
-    let key = try #require(ConfigSchema.key(at: ["privacy", "auto"]))
-    try editor.set(schema: key, rawValue: "true")
+    let key = try #require(ConfigSchema.key(at: ["pill", "radius"]))
+    try editor.set(schema: key, rawValue: "8")
+    let tableDoc = try #require(ConfigSchema.tableDoc(["pill"]))
     let expected = "version = 1\n\n# keep me\n[bar]\nheight = 28\n\n"
-        + "# Privacy mode options.\n[privacy]\n"
-        + "auto = true  # Hide private modules while the screen is shared or recorded.\n"
+        + "# \(tableDoc)\n[pill]\n"
+        + "radius = 8  # \(key.doc)\n"
     #expect(editor.source == expected)
-    #expect(try ConfigRules.parse(try TOMLParser.parse(editor.source)).privacy.auto == true)
+    #expect(try ConfigLoader.decode(editor.source).pill.radius == 8)
 
     var clock = FormatPreservingEditor(source: "version = 1\n")
     let formatKey = try #require(ConfigSchema.key(at: ["modules", "clock", "format"]))

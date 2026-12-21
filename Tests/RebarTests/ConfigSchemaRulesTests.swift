@@ -18,13 +18,13 @@ private func decodeFailure(_ source: String) -> ConfigError? {
         ["version"], ["theme"], ["appearance"], ["bar", "height"], ["bar", "blur"],
         ["pill", "radius"], ["layout", "left"], ["modules", "clock", "format"],
         ["modules", "workspaces", "max_icons"], ["modules", "wifi", "show"],
-        ["modules", "settings", "hidden"], ["privacy", "auto"],
+        ["modules", "settings", "hidden"],
     ] {
         #expect(ConfigSchema.key(at: path) != nil, "missing \(path.joined(separator: "."))")
     }
     #expect(ConfigSchema.moduleNames.contains("settings"))
     #expect(ConfigSchema.themeTokenNames.count == 15)
-    #expect(ConfigSchema.tableDoc(["privacy"]) != nil)
+    #expect(ConfigSchema.tableDoc(["privacy"]) == nil)
     #expect(ConfigSchema.tableDoc(["rules"]) != nil)
     #expect(ConfigSchema.keys.contains { $0.kind == .bool })
     #expect(ConfigSchema.keys.contains { $0.kind == .int || $0.kind == .double })
@@ -61,8 +61,6 @@ private func decodeFailure(_ source: String) -> ConfigError? {
 @Test func configValidatorAcceptsRulesAndPrivacy() throws {
     let config = try ConfigLoader.decode("""
     version = 1
-    [privacy]
-    auto = false
     [[rules]]
     when = { power = "battery", display = "builtin", app = "com.example.App", privacy = true }
     hide = ["cpu", "ram"]
@@ -73,8 +71,6 @@ private func decodeFailure(_ source: String) -> ConfigError? {
     #expect(config.version == 1)
     let root = try TOMLParser.parse("""
     version = 1
-    [privacy]
-    auto = false
     [[rules]]
     when = { power = "battery" }
     hide = ["cpu", "ram"]
@@ -82,20 +78,20 @@ private func decodeFailure(_ source: String) -> ConfigError? {
     when = { display = "external" }
     show = ["wifi"]
     """)
-    let parsed = ConfigRules.parse(root)
-    #expect(parsed.privacy.auto == false)
-    #expect(parsed.rules.count == 2)
-    #expect(parsed.rules[0].when.power == "battery")
-    #expect(parsed.rules[0].hide == ["cpu", "ram"])
-    #expect(parsed.rules[1].when.display == "external")
-    #expect(parsed.rules[1].show == ["wifi"])
-    #expect(ConfigRules.parse(try TOMLParser.parse("version = 1\n")).privacy.auto == true)
+    let rules = ConfigRules.parse(root)
+    #expect(rules.count == 2)
+    #expect(rules[0].when.power == "battery")
+    #expect(rules[0].hide == ["cpu", "ram"])
+    #expect(rules[1].when.display == "external")
+    #expect(rules[1].show == ["wifi"])
+    #expect(ConfigRules.parse(try TOMLParser.parse("version = 1\n")).isEmpty)
+    // privacy.auto was removed (decision 43): no screen-sharing signal, so no fake toggle.
+    #expect(ConfigSchema.key(at: ["privacy", "auto"]) == nil)
 }
 
 @Test func configValidatorRejectsInvalidRulesAndPrivacy() throws {
     let cases: [(source: String, contains: String)] = [
-        ("version = 1\n[privacy]\nauto = \"yes\"\n", "auto"),
-        ("version = 1\n[privacy]\nunknown = true\n", "unknown"),
+        ("version = 1\n[privacy]\nauto = true\n", "privacy"),
         ("version = 1\n[rules]\nwhen = {}\n", "rules must be an array"),
         ("version = 1\n[[rules]]\nwhen = \"battery\"\n", "when"),
         ("version = 1\n[[rules]]\nwhen = { power = \"solar\" }\n", "power"),

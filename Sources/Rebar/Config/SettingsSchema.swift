@@ -54,7 +54,6 @@ enum SettingsSchema {
         "layout": "Order is left-to-right as drawn. A nested array shares one pill.",
         "modules": "Per-module settings; common keys inherit from the theme.",
         "themes": "Theme overrides: [themes.<name>], selected with theme = \"<name>\".",
-        "privacy": "Privacy mode options.",
         "rules": "Context rules evaluated in order; all keys in when must match.",
     ]
 
@@ -109,10 +108,6 @@ enum SettingsSchema {
                 doc: key.doc
             ))
         }
-        rows.append(ConfigKeySchema(
-            path: ["privacy", "auto"], kind: .bool, defaultValue: .bool(true), range: nil,
-            doc: "Hide private modules while the screen is shared or recorded."
-        ))
         return rows
     }
 
@@ -163,18 +158,9 @@ extension ConfigSchema {
         keys.filter { $0.tablePath == tablePath }
     }
 
-    /// Path-based lookup used by the settings editor and schema tests. Includes the
-    /// compatibility `privacy.auto` key even though the bar itself has no auto trigger.
+    /// Path-based lookup used by the settings editor and schema tests.
     static func key(at path: [String]) -> ConfigKey? {
         let joined = path.joined(separator: ".")
-        if joined == "privacy.auto" {
-            return ConfigKey(
-                path: "privacy.auto", section: .root, name: "auto", type: .bool,
-                defaultValue: .bool(true), range: .any,
-                doc: SettingsSchema.tableDocs["privacy"].map { _ in "Hide private modules while the screen is shared or recorded." } ?? "",
-                get: nil, set: nil
-            )
-        }
         return lookup[joined]
     }
 }

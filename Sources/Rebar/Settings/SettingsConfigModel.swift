@@ -11,11 +11,10 @@ final class SettingsConfigModel {
     private(set) var config: Config = Config()
     private(set) var resolved: ResolvedConfig = Config().resolve()
     private(set) var error: ConfigError?
-    private(set) var privacy = PrivacySettings()
     private(set) var rules: [ConfigRule] = []
     private(set) var root: TOMLValue?
 
-    /// Called after any change to source/config/error/rules/privacy.
+    /// Called after any change to source/config/error/rules.
     var onChange: (@MainActor () -> Void)?
 
     private let writeDelay: TimeInterval
@@ -62,7 +61,6 @@ final class SettingsConfigModel {
             config = Config()
             resolved = config.resolve()
             error = nil
-            privacy = PrivacySettings()
             rules = []
             root = try? TOMLParser.parse(source)
             return
@@ -74,9 +72,7 @@ final class SettingsConfigModel {
             let root = try TOMLParser.parse(text)
             config = decoded
             resolved = decoded.resolve()
-            let parsed = ConfigRules.parse(root)
-            privacy = parsed.privacy
-            rules = parsed.rules
+            rules = ConfigRules.parse(root)
             self.root = root
             error = nil
         } catch let configError as ConfigError {
@@ -113,9 +109,7 @@ final class SettingsConfigModel {
             let root = try TOMLParser.parse(onDisk)
             config = decoded
             resolved = decoded.resolve()
-            let parsed = ConfigRules.parse(root)
-            privacy = parsed.privacy
-            rules = parsed.rules
+            rules = ConfigRules.parse(root)
             self.root = root
             error = nil
         } catch let configError as ConfigError {
@@ -148,9 +142,7 @@ final class SettingsConfigModel {
             source = next
             config = decoded
             resolved = decoded.resolve()
-            let parsed = ConfigRules.parse(root)
-            privacy = parsed.privacy
-            rules = parsed.rules
+            rules = ConfigRules.parse(root)
             self.root = root
             error = nil
             scheduleWrite()
@@ -320,17 +312,6 @@ final class SettingsConfigModel {
                 path: path, rawValue: rawValue,
                 comment: schemaKey?.doc,
                 tableComment: ConfigSchema.tableDoc(schemaKey?.tablePath ?? Array(path.dropLast()))
-            )
-        }
-    }
-
-    func setPrivacyAuto(_ enabled: Bool) {
-        let schemaKey = ConfigSchema.key(at: ["privacy", "auto"])
-        mutate { editor in
-            try editor.set(
-                path: ["privacy", "auto"], rawValue: TOMLScalar.bool(enabled),
-                comment: schemaKey?.doc,
-                tableComment: ConfigSchema.tableDoc(["privacy"])
             )
         }
     }

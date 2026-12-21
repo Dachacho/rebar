@@ -20,21 +20,12 @@ struct ConfigRule: Sendable, Equatable {
     var show: [String] = []
 }
 
-struct PrivacySettings: Sendable, Equatable {
-    var auto: Bool = true
-}
-
 enum ConfigRules {
     static let powers = ["battery", "ac"]
     static let displays = ["builtin", "external"]
 
-    /// Reads current privacy/rules values from a parsed config tree.
-    static func parse(_ root: TOMLValue) -> (privacy: PrivacySettings, rules: [ConfigRule]) {
-        var privacy = PrivacySettings()
-        if case .table(let privacyTable) = root["privacy"]?.kind,
-           case .boolean(let auto)? = privacyTable.entries["auto"]?.kind {
-            privacy.auto = auto
-        }
+    /// Reads the `[[rules]]` entries from a parsed config tree.
+    static func parse(_ root: TOMLValue) -> [ConfigRule] {
         var rules: [ConfigRule] = []
         if case .array(let items)? = root["rules"]?.kind {
             for item in items {
@@ -61,7 +52,7 @@ enum ConfigRules {
                 rules.append(rule)
             }
         }
-        return (privacy, rules)
+        return rules
     }
 
     static func inlineWhen(_ when: RuleWhen) -> String {
@@ -88,14 +79,6 @@ enum ConfigRules {
 }
 
 extension ConfigDecoder {
-    func validatePrivacy(_ value: TOMLValue, fallback: TOMLPosition) throws(ConfigError) {
-        let table = try tableValue(value, "privacy")
-        try rejectUnknown(table, allowed: ["auto"], context: "privacy", fallback: value.position)
-        if let auto = table.entries["auto"] {
-            _ = try bool(auto, "privacy.auto")
-        }
-    }
-
     func validateRules(_ value: TOMLValue) throws(ConfigError) {
         guard case .array(let items) = value.kind else {
             throw fail("rules must be an array of tables ([[rules]])", value.position)
