@@ -109,7 +109,7 @@ struct ConfigDecoder {
 
     // MARK: Schema validation
 
-    func decodeValue(_ v: TOMLValue, for key: ConfigKey, in table: TOMLTable) throws(ConfigError) -> ConfigValue {
+    func decodeValue(_ v: TOMLValue, for key: ConfigKey, in table: TOMLTable, customIDs: Set<String> = []) throws(ConfigError) -> ConfigValue {
         switch key.type {
         case .string:
             return .string(try string(v, key.path))
@@ -128,7 +128,7 @@ struct ConfigDecoder {
         case .color:
             return .color(try colorPair(v, key.path))
         case .layout:
-            let entries = try layoutEntries(v, key.path)
+            let entries = try layoutEntries(v, key.path, customIDs: customIDs)
             return .layoutSection(entries.map(\.slot))
         case .enumeration(let options):
             return .string(try enumString(v, key: key, options: options, in: table))
@@ -231,11 +231,12 @@ struct ConfigDecoder {
         if let v = table.entries["pill"] {
             try decodeSection(.pill, table: try tableValue(v, "pill"), into: &config, context: "pill", fallback: v.position)
         }
-        if let v = table.entries["layout"] {
-            config.layout = try decodeLayout(try tableValue(v, "layout"), base: config.layout, fallback: v.position)
-        }
         if let v = table.entries["modules"] {
             try decodeModules(try tableValue(v, "modules"), into: &config, fallback: v.position)
+        }
+        if let v = table.entries["layout"] {
+            let customIDs = Set(config.modules.custom.keys)
+            config.layout = try decodeLayout(try tableValue(v, "layout"), base: config.layout, customIDs: customIDs, fallback: v.position)
         }
         if let v = table.entries["themes"] {
             config.themes = try decodeThemes(try tableValue(v, "themes"), fallback: v.position)
@@ -249,13 +250,13 @@ struct ConfigDecoder {
 
     // MARK: Layout
 
-    func layoutEntries(_ value: TOMLValue, _ key: String) throws(ConfigError) -> [LayoutEntry] {
+    func layoutEntries(_ value: TOMLValue, _ key: String, customIDs: Set<String>) throws(ConfigError) -> [LayoutEntry] {
         guard case .array(let items) = value.kind else { throw fail("\(key) must be an array", value.position) }
         var entries: [LayoutEntry] = []
         for item in items {
             switch item.kind {
             case .string(let name):
-                guard ModuleNames.all.contains(name) else { throw fail("unknown module '\(name)' in \(key)", item.position) }
+                guard isKnownLayoutModule(name, customIDs: customIDs) else { throw fail("unknown module '\(name)' in \(key)", item.position) }
                 entries.append(LayoutEntry(slot: .module(name), positions: [(name: name, position: item.position)]))
             case .array(let inner):
                 guard !inner.isEmpty else { throw fail("\(key) group must not be empty", item.position) }
@@ -263,7 +264,7 @@ struct ConfigDecoder {
                 var positions: [(name: String, position: TOMLPosition)] = []
                 for node in inner {
                     guard case .string(let name) = node.kind else { throw fail("\(key) group entries must be module names", node.position) }
-                    guard ModuleNames.all.contains(name) else { throw fail("unknown module '\(name)' in \(key)", node.position) }
+                    guard isKnownLayoutModule(name, customIDs: customIDs) else { throw fail("unknown module '\(name)' in \(key)", node.position) }
                     names.append(name); positions.append((name: name, position: node.position))
                 }
                 entries.append(LayoutEntry(slot: .group(names), positions: positions))
@@ -273,7 +274,7 @@ struct ConfigDecoder {
         return entries
     }
 
-    func decodeLayout(_ table: TOMLTable, base: LayoutConfig, fallback: TOMLPosition) throws(ConfigError) -> LayoutConfig {
+    func decodeLayout(_ table: TOMLTable, base: LayoutConfig, customIDs: Set<String>, fallback: TOMLPosition) throws(ConfigError) -> LayoutConfig {
         try rejectUnknown(table, allowed: ConfigSchema.allowedKeys(in: .layout), context: "layout", fallback: fallback)
         var config = Config()
         config.layout = base
@@ -286,7 +287,7 @@ struct ConfigDecoder {
             default: baseSlots = base.right
             }
             if let value = table.entries[key.name] {
-                let decoded = try layoutEntries(value, "layout.\(key.name)")
+                let decoded = try layoutEntries(value, "layout.\(key.name)", customIDs: customIDs)
                 key.setValue(.layoutSection(decoded.map(\.slot)), in: &config)
                 hits += decoded.flatMap(\.positions)
             } else {
@@ -304,11 +305,14 @@ struct ConfigDecoder {
     // MARK: Modules
 
     func decodeModules(_ table: TOMLTable, into config: inout Config, fallback: TOMLPosition) throws(ConfigError) {
-        try rejectUnknown(table, allowed: Set(ModuleNames.all), context: "modules", fallback: fallback)
+        try rejectUnknown(table, allowed: Set(ModuleNames.all).union(["custom"]), context: "modules", fallback: fallback)
         for name in ModuleNames.all {
             guard let value = table.entries[name] else { continue }
             let sub = try tableValue(value, "modules.\(name)")
             try decodeSection(.module(name), table: sub, into: &config, context: "modules.\(name)", fallback: value.position)
+        }
+        if let customValue = table.entries["custom"] {
+            config.modules.custom = try decodeCustom(customValue, fallback: fallback)
         }
     }
 }

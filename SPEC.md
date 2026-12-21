@@ -72,6 +72,8 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 43 | Privacy auto removed (2026-12-21) | No reliable in-process, permission-free public signal exists for another app's screen sharing/recording (AppKit/CoreGraphics/ScreenCaptureKit have no capture-state query; `CGDisplayIsCaptured` is legacy `CGDisplayCapture` only; `CGPreflightScreenCaptureAccess` reports only rebar's own grant; private SkyLight watcher symbols are undocumented and not used). `privacy.auto` is removed; privacy mode ships with the manual toggle only. |
 | 44 | Spaceman error source (2026-12-21) | Read `last_error` (string or `null`) from the existing `status` reply JSON (`ok\n{...}\n`, spaceman v0.3.11 `src/app/app_loop/controls.rs:56-70`, field line 67; wire format `src/control.rs:128-156, 215-237`). Failed window operations are not `error\n` replies: they arrive as `last_error` strings `"<n> window operation failed"` / `"<n> window operations failed"` (`src/app.rs:116-133`), set on partial worker failure (`src/app/app_loop/status_text.rs:100-113`) and cleared by the next clean cycle (`:112-114`) or when tiling stops (`src/app/app_loop.rs:615-616`). `last_error` is a general agent error string; the badge uses the existing refresh signals and a 30 s TTL. |
 | 45 | Config schema (2026-12-21) | `ConfigSchema.keys` is the single table for every key: path, type, default, range/enum, doc and typed get/set. Defaults in the typed config structs read it; validation, unknown-key rejection, serialization, `rebar init` and future settings forms read it. `rebar init` renders the defaults with schema docs plus commented references for unset common keys and theme tokens. `--force` overwrites an existing `config.toml.bak`. |
+| 46 | Keyboard short names (2026-12-21) | Carbon `TISCopyCurrentKeyboardInputSource` + `TISCreateInputSourceList` (enabled count) with `kTISNotifySelectedKeyboardInputSourceChanged` and `kTISNotifyEnabledKeyboardInputSourcesChanged`. `{short}` uses the 2–3 letter name (`US`, `ABC`), then an uppercase layout-id suffix, then the first language code uppercased (`RU`, `KA`), then a 3-letter fallback; `{name}` is `kTISPropertyLocalizedName`. `hide_when_single = true` hides when the enabled keyboard-source count is ≤ 1. |
+| 47 | Custom modules + control socket (2026-12-21) | `[modules.custom.<id>]` accepts `format` (default `"{text}"`), `private` (default false) and the common keys (`icon` is the slot's default symbol); ids are 1–64 ASCII letters/digits/`_`/`-`, starting alphanumeric, arbitrary count. Layout names them `"custom.<id>"` and must reference a declared id. The running bar serves `~/Library/Caches/rebar/rebar.sock` with mode `0600`, one newline-terminated request per connection (`get <id>`, `set <id> <json>`), `ok\n<payload>\n` / `error\n<message>\n` then close, off-main I/O; values live in memory only and unknown/undeclared ids return `error`. `rebar get <id>` prints `text=`, `icon=`, `color=`, `hidden=` lines. |
 
 ## 4. Architecture
 
@@ -106,6 +108,9 @@ Rules that keep memory low:
 | ram | `host_statistics64` (memory pressure / used %) | timer (default 10 s) |
 | battery | `IOPSNotificationCreateRunLoopSource` | event |
 | wifi | `NWPathMonitor` (up/down) + `CWWiFiClient` RSSI _verify: RSSI is readable without Location_ | event + RSSI check every 30 s while connected |
+| focus | `~/Library/DoNotDisturb/DB/Assertions.json` + `ModeConfigurations.json` (Full Disk Access; off by default, decision 41) | `_NSDoNotDisturbEnabledNotification` / `_NSDoNotDisturbDisabledNotification` + vnode watch on the DB files |
+| keyboard | Carbon TIS (`TISCopyCurrentKeyboardInputSource`, enabled-source list) | `kTISNotifySelectedKeyboardInputSourceChanged` / `kTISNotifyEnabledKeyboardInputSourcesChanged` |
+| custom | in-memory values pushed by `rebar set` over `~/Library/Caches/rebar/rebar.sock` | socket request (no polling) |
 | bar visibility | `CGWindowListCopyWindowInfo` on-screen layer-0 bounds (owner PID, layer, bounds only) | app activation, active-space change, app termination, display resync/wake + 5 s shared-ticker fallback |
 | all | `NSWorkspace.didWakeNotification`, `NSApplication.didChangeScreenParametersNotification`, appearance change | event → full refresh |
 
@@ -174,11 +179,12 @@ padding_x = 0
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.
-# Also available: "separator", "spacer"; a nested array shares one pill, e.g. ["cpu", "ram"].
+# Also available: "separator", "spacer", "focus", "keyboard", and "custom.<id>" for a [modules.custom.<id>] slot.
+# A nested array shares one pill, e.g. ["cpu", "ram"].
 [layout]
 left   = ["workspaces", "now_playing"]
 center = []
-right  = ["front_app", "cpu", "ram", "wifi", "battery", "clock"]
+right  = ["front_app", "cpu", "ram", "keyboard", "focus", "wifi", "battery", "clock"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
@@ -219,8 +225,21 @@ low_threshold = 20        # below this → warning color
 [modules.wifi]
 show = "icon"             # icon | icon+label   (label = "online"/"offline")
 
+[modules.keyboard]
+format = "{short}"        # {short} = US, ABC, RU; {name} also available
+hide_when_single = true   # hide when only one input source is enabled
+
+[modules.focus]
+enabled = false           # off by default: Focus database needs Full Disk Access
+
 [modules.separator]
 glyph = "│"
+
+# Custom push slots (SPEC §14.7): define [modules.custom.<id>] and name it "custom.<id>" in [layout].
+# [modules.custom.status]
+# icon = "circle.fill"
+# format = "{text}"       # {text} is replaced by the value pushed with `rebar set`
+# private = false         # hidden in privacy mode
 ```
 
 ### 6.2 Common per-module keys
@@ -299,6 +318,9 @@ rebar doctor              checks: spaceman running? socket reachable? gaps.top �
 rebar service install|uninstall|status    login item via LaunchAgent (~/Library/LaunchAgents/com.rebar.bar.plist)
 rebar bench [seconds]     sample phys_footprint + CPU% of the running bar, print min/avg/max
 rebar snapshot [--dark|--light] [--out DIR]   render the bar to PNG without screen capture
+rebar set <id> [text=…] [icon=…] [color=text|muted|faint|accent|warning|danger|#hex] [hidden=true|false]
+                          push values into a running bar's custom.<id> module
+rebar get <id>            print the current values of a custom.<id> module
 ```
 
 ## 9. Setup (your machine)
@@ -336,6 +358,8 @@ A build that goes over a budget is a bug, not a trade-off.
 | Display connected/removed | create/destroy that display's bar |
 | Display covered by a fullscreen window (native app or browser video) | that display's bar orders out; restored when fullscreen ends; other displays unaffected |
 | Nothing playing / no battery (desktop Mac) | module hides itself |
+| Focus database unreadable (no Full Disk Access) | `focus` is off by default; with `enabled = true` it stays hidden and `doctor` explains the Full Disk Access grant |
+| `rebar set` / `get` while the bar is not running | CLI exits non-zero with "bar is not running"; unknown custom id returns `error` |
 
 ## 12. Milestones
 

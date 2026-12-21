@@ -29,6 +29,11 @@ enum ConfigSchema {
         Set(keys(in: section).map(\.name))
     }
 
+    /// Allowed `[modules.custom.<id>]` keys: the common module keys plus `format` and `private`.
+    static var customModuleAllowedKeys: Set<String> {
+        allowedKeys(in: .module("spacer")).union(["format", "private"])
+    }
+
     static var themeTokenKeys: [ConfigKey] {
         keys(in: .themeToken)
     }
@@ -156,7 +161,7 @@ enum ConfigSchema {
             layoutSection("layout.center", .layout, \Config.layout.center,
                 default: [], doc: "modules drawn in the center (moved aside for a notch)"),
             layoutSection("layout.right", .layout, \Config.layout.right,
-                default: [.module("front_app"), .module("cpu"), .module("ram"), .module("wifi"), .module("battery"), .module("clock")],
+                default: [.module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"), .module("focus"), .module("wifi"), .module("battery"), .module("clock")],
                 doc: "modules drawn on the right, in order"),
         ]
 
@@ -280,6 +285,18 @@ enum ConfigSchema {
                 string("modules.separator.glyph", .module(name), \Config.modules.separator.glyph, default: "│",
                     doc: "literal glyph drawn as the separator"),
             ]
+        case "focus":
+            return [
+                bool("modules.focus.enabled", .module(name), \Config.modules.focus.enabled, default: false,
+                    doc: "enable the Focus indicator (reads ~/Library/DoNotDisturb/DB; needs Full Disk Access)"),
+            ]
+        case "keyboard":
+            return [
+                string("modules.keyboard.format", .module(name), \Config.modules.keyboard.format, default: "{short}",
+                    doc: "input source format: {short} (US, ABC, RU) or {name}"),
+                bool("modules.keyboard.hide_when_single", .module(name), \Config.modules.keyboard.hideWhenSingle, default: true,
+                    doc: "hide when only one input source is enabled"),
+            ]
         default:
             return []
         }
@@ -298,6 +315,9 @@ enum ConfigSchema {
         case "battery": base = \Config.modules.battery.common
         case "wifi": base = \Config.modules.wifi.common
         case "separator": base = \Config.modules.separator.common
+        case "spacer": base = \Config.modules.spacer.common
+        case "focus": base = \Config.modules.focus.common
+        case "keyboard": base = \Config.modules.keyboard.common
         default: base = \Config.modules.spacer.common
         }
         let prefix = "modules.\(name)."

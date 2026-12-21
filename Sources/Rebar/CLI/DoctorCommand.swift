@@ -39,6 +39,7 @@ enum DoctorCommand {
             checkSpaceman(),
             checkGapsTop(config: config),
             checkMenuBarAutoHide(),
+            checkFocus(),
             checkMemory(),
         ]
     }
@@ -146,6 +147,44 @@ enum DoctorCommand {
             status: .warn,
             name: "menu bar auto-hide",
             detail: "off (System Settings > Control Center > Automatically hide and show the menu bar > Always)"
+        )
+    }
+
+    // MARK: - Focus source
+
+    /// Decision 41: the in-process Focus source reads `~/Library/DoNotDisturb/DB`, which
+    /// is TCC-protected; `DNDStateService` XPC is rejected without a private entitlement.
+    /// The module is off by default, so this is a warning/explanation, not a failure.
+    static func checkFocus() -> Check {
+        let directory = RebarPaths.focusDBDirectoryURL
+        let fd = open(directory.path, O_RDONLY)
+        if fd >= 0 {
+            close(fd)
+            return Check(
+                status: .ok,
+                name: "focus",
+                detail: "Focus database readable; enable it with [modules.focus] enabled = true (off by default)"
+            )
+        }
+        let code = errno
+        if code == ENOENT {
+            return Check(
+                status: .info,
+                name: "focus",
+                detail: "Focus database not found at ~/Library/DoNotDisturb/DB; [modules.focus] is off by default"
+            )
+        }
+        if code == EACCES || code == EPERM {
+            return Check(
+                status: .warn,
+                name: "focus",
+                detail: "Full Disk Access needed for the focus module (System Settings > Privacy & Security > Full Disk Access); [modules.focus] is off by default"
+            )
+        }
+        return Check(
+            status: .warn,
+            name: "focus",
+            detail: "cannot read ~/Library/DoNotDisturb/DB (\(String(cString: strerror(code)))); [modules.focus] is off by default"
         )
     }
 

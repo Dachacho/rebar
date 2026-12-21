@@ -16,6 +16,10 @@ enum ConfigSerializer {
         for name in ModuleNames.all {
             appendModule(name, config: config, to: &lines)
         }
+        for id in config.modules.custom.keys.sorted() {
+            guard let custom = config.modules.custom[id] else { continue }
+            appendCustomModule(id: id, custom: custom, to: &lines)
+        }
         appendThemes(config.themes, to: &lines)
         return lines.joined(separator: "\n") + "\n"
     }
@@ -38,9 +42,33 @@ enum ConfigSerializer {
             guard let value = key.value(in: config) else { continue }
             fields.append("\(key.name) = \(ConfigTOML.value(value))")
         }
+        appendModule(fields: fields, header: "[modules.\(ConfigTOML.key(name))]", to: &lines)
+    }
+
+    private static func appendCustomModule(id: String, custom: CustomModuleConfig, to lines: inout [String]) {
+        var fields: [String] = [
+            "format = \(ConfigTOML.string(custom.format))",
+            "private = \(ConfigTOML.bool(custom.isPrivate))",
+        ]
+        let common = custom.common
+        if let hidden = common.hidden { fields.append("hidden = \(ConfigTOML.bool(hidden))") }
+        if let icon = common.icon { fields.append("icon = \(ConfigTOML.string(icon))") }
+        if let glyph = common.iconGlyph { fields.append("icon_glyph = \(ConfigTOML.string(glyph))") }
+        if let font = common.iconFont { fields.append("icon_font = \(ConfigTOML.string(font))") }
+        if let color = common.iconColor { fields.append("icon_color = \(ConfigTOML.color(color))") }
+        if let color = common.color { fields.append("color = \(ConfigTOML.color(color))") }
+        if let color = common.background { fields.append("background = \(ConfigTOML.color(color))") }
+        if let font = common.font { fields.append("font = \(ConfigTOML.string(font))") }
+        if let size = common.fontSize { fields.append("font_size = \(ConfigTOML.number(size))") }
+        if let weight = common.fontWeight { fields.append("font_weight = \(ConfigTOML.string(weight.rawValue))") }
+        if let padding = common.paddingX { fields.append("padding_x = \(ConfigTOML.number(padding))") }
+        appendModule(fields: fields, header: "[modules.custom.\(ConfigTOML.key(id))]", to: &lines)
+    }
+
+    private static func appendModule(fields: [String], header: String, to lines: inout [String]) {
         guard !fields.isEmpty else { return }
         lines.append("")
-        lines.append("[modules.\(ConfigTOML.key(name))]")
+        lines.append(header)
         lines.append(contentsOf: fields)
     }
 

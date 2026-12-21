@@ -174,6 +174,44 @@ struct SpacerConfig: Sendable, Equatable {
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
+struct FocusConfig: Sendable, Equatable {
+    /// Off by default: the only reliable in-process source is `~/Library/DoNotDisturb/DB`
+    /// (Full Disk Access). Decision 42.
+    var enabled: Bool = ConfigSchema.defaultBool("modules.focus.enabled")
+    var common: CommonModuleConfig = CommonModuleConfig()
+}
+
+struct KeyboardConfig: Sendable, Equatable {
+    var format: String = ConfigSchema.defaultString("modules.keyboard.format")
+    var hideWhenSingle: Bool = ConfigSchema.defaultBool("modules.keyboard.hide_when_single")
+    var common: CommonModuleConfig = CommonModuleConfig()
+}
+
+struct CustomModuleConfig: Sendable, Equatable {
+    var format: String = "{text}"
+    var isPrivate: Bool = false
+    var common: CommonModuleConfig = CommonModuleConfig()
+}
+
+/// Validation for `[modules.custom.<id>]` ids (decision 43).
+enum CustomModuleID {
+    static let maxLength = 64
+
+    static func isValid(_ id: String) -> Bool {
+        guard !id.isEmpty, id.count <= maxLength else { return false }
+        let scalars = Array(id.unicodeScalars)
+        guard let first = scalars.first, isAlphanumeric(first) else { return false }
+        return scalars.allSatisfy { isAlphanumeric($0) || $0.value == 95 || $0.value == 45 }
+    }
+
+    private static func isAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {
+        guard scalar.isASCII else { return false }
+        return (scalar.value >= 48 && scalar.value <= 57)
+            || (scalar.value >= 65 && scalar.value <= 90)
+            || (scalar.value >= 97 && scalar.value <= 122)
+    }
+}
+
 struct ModuleConfigs: Sendable, Equatable {
     var workspaces: WorkspacesConfig = WorkspacesConfig()
     var frontApp: FrontAppConfig = FrontAppConfig()
@@ -185,6 +223,10 @@ struct ModuleConfigs: Sendable, Equatable {
     var wifi: WifiConfig = WifiConfig()
     var separator: SeparatorConfig = SeparatorConfig()
     var spacer: SpacerConfig = SpacerConfig()
+    var focus: FocusConfig = FocusConfig()
+    var keyboard: KeyboardConfig = KeyboardConfig()
+    /// `[modules.custom.<id>]`, keyed by validated id (decision 43).
+    var custom: [String: CustomModuleConfig] = [:]
 }
 
 // MARK: - Root config
@@ -205,5 +247,6 @@ enum ModuleNames {
     static let all: [String] = [
         "workspaces", "front_app", "now_playing", "clock",
         "cpu", "ram", "battery", "wifi", "separator", "spacer",
+        "focus", "keyboard",
     ]
 }

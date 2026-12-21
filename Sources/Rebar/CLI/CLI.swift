@@ -58,6 +58,9 @@ enum CLIUsage {
       rebar bench [seconds]              sample memory and CPU of the running bar (default 60)
       rebar snapshot [--dark|--light] [--out DIR] [--delay S]
                                          render each display's bar to PNG (default ./snapshots)
+      rebar set <id> [text=…] [icon=…] [color=…] [hidden=true|false]
+                                         push values into a running bar's custom.<id> module
+      rebar get <id>                     print the current values of a custom.<id> module
       rebar --help, -h                   show this help
       rebar --version, -V                print the version
 

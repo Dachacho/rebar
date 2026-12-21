@@ -66,6 +66,20 @@ struct SystemSample: Sendable, Equatable {
     var ramPercent: Double?
 }
 
+/// Active Focus mode (decision 41). Only present when a Focus is on.
+struct FocusInfo: Sendable, Equatable {
+    var modeIdentifier: String?
+    var name: String?
+    var symbol: String?
+}
+
+/// Selected keyboard input source plus the number of enabled sources.
+struct KeyboardInfo: Sendable, Equatable {
+    var shortName: String
+    var name: String
+    var enabledCount: Int
+}
+
 /// Everything the modules need to render one frame.
 struct BarState: Sendable, Equatable {
     var workspace: WorkspaceSnapshot = .unavailable
@@ -75,6 +89,9 @@ struct BarState: Sendable, Equatable {
     var ramPercent: Double?
     var battery: BatteryInfo?
     var network: NetworkInfo = NetworkInfo(isConnected: false, rssi: nil)
+    var focus: FocusInfo?
+    var keyboard: KeyboardInfo?
+    var custom: [String: CustomModuleValue] = [:]
 }
 
 /// Identity of a display, as used by the renderer and modules.

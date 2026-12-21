@@ -4,7 +4,7 @@ import Foundation
 /// Owns the bar's runtime: config, sources, spaceman provider, ticker and renderer.
 @MainActor
 final class BarController {
-    private let store: ConfigStore
+    let store: ConfigStore
     private let provider: SpacemanProvider
     private let renderer: BarRenderer
     private let fullscreenMonitor: FullscreenMonitor
@@ -14,8 +14,11 @@ final class BarController {
     private let systemSource = SystemSource()
     private let netSource = NetSource()
     private let ticker = Ticker()
+    let focusSource = FocusSource()
+    let keyboardSource = KeyboardSource()
+    var controlServer: ControlSocketServer?
 
-    private var state = BarState()
+    var state = BarState()
     private var displays: [DisplayInfo] = []
     private var lastAppliedResolved: ResolvedConfig?
     private var lastAppliedAppearance: ColorAppearance?
@@ -57,9 +60,13 @@ final class BarController {
         isStarted = true
         let snapshot = Snapshot.request
         renderer.setHidden(true)
-        if snapshot == nil { PidFile.write() }
+        if snapshot == nil {
+            PidFile.write()
+            startControlServer()
+        }
         registerObservers()
         store.onChange = { [weak self] in
+            self?.updateFocusSource()
             self?.renderAll()
             self?.ticker.wake()
         }
@@ -97,6 +104,8 @@ final class BarController {
         mediaSource.stop()
         powerSource.stop()
         netSource.stop()
+        stopFocusAndKeyboardSources()
+        stopControlServer()
         removeObservers()
         PidFile.removeIfOwned()
         Log.app.info("rebar stopped")
@@ -134,6 +143,8 @@ final class BarController {
             self.renderAll()
             self.ticker.wake()
         })
+
+        startFocusAndKeyboardSources()
     }
 
     private func startProviderStream() {
@@ -189,7 +200,7 @@ final class BarController {
         }
     }
 
-    private func renderAll() {
+    func renderAll() {
         guard isStarted else { return }
         let appearance = resolvedAppearance()
         if lastAppliedResolved != store.resolved || lastAppliedAppearance != appearance {

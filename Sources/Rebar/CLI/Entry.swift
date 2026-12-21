@@ -4,7 +4,7 @@ import Foundation
 @main
 struct RebarMain {
     @MainActor
-    static func main() {
+    static func main() async {
         let arguments = Array(CommandLine.arguments.dropFirst())
         if arguments.isEmpty {
             // Declared in App/BarApp.swift by agent 10; runs until terminated.
@@ -34,6 +34,10 @@ struct RebarMain {
             status = Snapshot.run(rest)
         case "service":
             status = ServiceCommand.run(rest)
+        case "set":
+            status = await ControlCommands.runSet(rest)
+        case "get":
+            status = await ControlCommands.runGet(rest)
         default:
             CLIOutput.err("rebar: unknown command '\(command)'")
             CLIOutput.err("Run 'rebar --help' for usage.")

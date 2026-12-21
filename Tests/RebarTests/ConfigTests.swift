@@ -29,11 +29,12 @@ padding_x = 0
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.
-# Also available: "separator", "spacer"; a nested array shares one pill, e.g. ["cpu", "ram"].
+# Also available: "separator", "spacer", "focus", "keyboard", and "custom.<id>" for a [modules.custom.<id>] slot.
+# A nested array shares one pill, e.g. ["cpu", "ram"].
 [layout]
 left   = ["workspaces", "now_playing"]
 center = []
-right  = ["front_app", "cpu", "ram", "wifi", "battery", "clock"]
+right  = ["front_app", "cpu", "ram", "keyboard", "focus", "wifi", "battery", "clock"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
@@ -74,8 +75,21 @@ low_threshold = 20        # below this → warning color
 [modules.wifi]
 show = "icon"             # icon | icon+label   (label = "online"/"offline")
 
+[modules.keyboard]
+format = "{short}"        # {short} = US, ABC, RU; {name} also available
+hide_when_single = true   # hide when only one input source is enabled
+
+[modules.focus]
+enabled = false           # off by default: Focus database needs Full Disk Access
+
 [modules.separator]
 glyph = "│"
+
+# Custom push slots (SPEC §14.7): define [modules.custom.<id>] and name it "custom.<id>" in [layout].
+# [modules.custom.status]
+# icon = "circle.fill"
+# format = "{text}"       # {text} is replaced by the value pushed with `rebar set`
+# private = false         # hidden in privacy mode
 """
 
 private func configPair(_ dark: String, _ light: String? = nil) -> ColorPair {
@@ -101,7 +115,7 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     #expect(config.appearance == .auto)
     #expect(config.layout.left == [.module("workspaces"), .module("now_playing")])
     #expect(config.layout.center.isEmpty)
-    #expect(config.layout.right == [.module("front_app"), .module("cpu"), .module("ram"), .module("wifi"), .module("battery"), .module("clock")])
+    #expect(config.layout.right == [.module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"), .module("focus"), .module("wifi"), .module("battery"), .module("clock")])
     #expect(config.modules.workspaces == WorkspacesConfig())
     #expect(config.modules.frontApp == FrontAppConfig())
     #expect(config.modules.nowPlaying.sources == ["spotify", "music"])
@@ -117,16 +131,23 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     #expect(config.modules.ram.format == "RAM {value}%")
     #expect(config.modules.battery.lowThreshold == 20)
     #expect(config.modules.wifi.show == .icon)
+    #expect(config.modules.keyboard.format == "{short}")
+    #expect(config.modules.keyboard.hideWhenSingle)
+    #expect(!config.modules.focus.enabled)
+    #expect(config.modules.custom.isEmpty)
     #expect(config.modules.separator.glyph == "│")
     #expect(config.themes.isEmpty)
 }
 
 @Test func defaultLayoutIncludesWifi() throws {
     let config = Config()
-    let expected: [LayoutSlot] = [.module("front_app"), .module("cpu"), .module("ram"), .module("wifi"), .module("battery"), .module("clock")]
+    let expected: [LayoutSlot] = [
+        .module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"),
+        .module("focus"), .module("wifi"), .module("battery"), .module("clock"),
+    ]
     #expect(config.layout.right == expected)
     let serialized = ConfigSerializer.toTOML(config)
-    #expect(serialized.contains("right = [\"front_app\", \"cpu\", \"ram\", \"wifi\", \"battery\", \"clock\"]"))
+    #expect(serialized.contains("right = [\"front_app\", \"cpu\", \"ram\", \"keyboard\", \"focus\", \"wifi\", \"battery\", \"clock\"]"))
     #expect(try ConfigLoader.decode(serialized).layout == config.layout)
 }
 
