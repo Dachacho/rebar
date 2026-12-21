@@ -46,8 +46,15 @@ enum BarLayout {
             .replacingOccurrences(of: "\r", with: " ")
         let display = ModuleSupport.truncate(singleLine, maxChars: errorBadgeMaxChars)
         let font = ResolvedFont(name: resolved.bar.font, size: resolved.bar.fontSize, weight: resolved.bar.fontWeight)
-        let element = RenderElement(.text(display, font: font, color: resolved.theme.tokens.danger))
-        return PillModel(key: errorBadgeKey, elements: [element])
+        let tokens = resolved.theme.tokens
+        // A neutral capsule with danger ink, never filled red (Darkline's error pill rule).
+        let icon = RenderElement(.symbol("exclamationmark.triangle.fill", size: resolved.bar.iconSize - 2, color: tokens.danger))
+        let label = RenderElement(.text(display, font: font, color: tokens.danger))
+        let chip = RenderElement(
+            .chip([icon, label], background: tokens.pillBg, cornerRadius: resolved.pill.radius, paddingX: 6),
+            rim: tokens.pillBorder
+        )
+        return PillModel(key: errorBadgeKey, elements: [chip])
     }
 
     /// Width of an element's full slot, including its horizontal padding.
@@ -309,10 +316,9 @@ struct ElementPainter {
                 fillRounded(rect, radius: item.element.cornerRadius ?? pillRadius, color: background, in: context)
             }
             if case .chip(_, background: let background, cornerRadius: let cornerRadius, paddingX: _) = item.element.content {
-                if let background {
-                    let rect = CGRect(x: item.contentX, y: 0, width: item.contentWidth, height: pillHeight)
-                    fillRounded(rect, radius: cornerRadius, color: background, in: context)
-                }
+                let rect = CGRect(x: item.contentX, y: 0, width: item.contentWidth, height: pillHeight)
+                if let background { fillRounded(rect, radius: cornerRadius, color: background, in: context) }
+                if let rim = item.element.rim { strokeRounded(rect, radius: cornerRadius, color: rim, in: context) }
                 drawBackgrounds(item.children, in: context)
             }
         }
@@ -330,7 +336,7 @@ struct ElementPainter {
                 if let image = icons.symbol(
                     name,
                     size: size,
-                    weight: fontWeight,
+                    weight: item.element.weight ?? fontWeight,
                     color: color.resolve(appearance),
                     scale: scale
                 ) {
@@ -366,6 +372,19 @@ struct ElementPainter {
         let path = CGPath(roundedRect: rect, cornerWidth: clamped, cornerHeight: clamped, transform: nil)
         context.addPath(path)
         context.fillPath()
+    }
+
+    /// One-physical-pixel ring inside `rect` (Anomaly's 0.5 pt rim on Retina).
+    private func strokeRounded(_ rect: CGRect, radius: Double, color: ColorPair, in context: CGContext) {
+        let resolved = color.resolve(appearance)
+        guard rect.width > 0, rect.height > 0, resolved.a > 0 else { return }
+        let width = 1 / max(scale, 1)
+        let inset = rect.insetBy(dx: width / 2, dy: width / 2)
+        let clamped = max(0, min(radius - width / 2, min(inset.width, inset.height) / 2))
+        context.setStrokeColor(makeSlotCGColor(resolved))
+        context.setLineWidth(width)
+        context.addPath(CGPath(roundedRect: inset, cornerWidth: clamped, cornerHeight: clamped, transform: nil))
+        context.strokePath()
     }
 
     private func drawImage(_ image: CGImage, x: Double, size: Double, centerY: Double, in context: CGContext) {

@@ -11,7 +11,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 
 1. **Low memory as a hard rule.** With every module enabled, on 2 displays, RSS/phys_footprint stays **≤ 20 MB**, and idle CPU stays at ~0%. That's roughly what `spaceman-agent` itself uses.
 2. **One settings file.** Everything is customized in `config.toml`. No scripts, no plugin folder, no rc file. The config works like spaceman's: `version = 1`, unknown keys are rejected, edits apply live, and a broken edit keeps the last valid config.
-3. **Clean by default.** Out of the box it looks like OpenCode/spaceman: monospace text, neutral greys, one accent color, follows light/dark. Every look decision can be overridden from the file.
+3. **Clean by default.** Out of the box it follows Anomaly's design laws (`docs/research/anomaly-design.md`): OpenCode neutrals, one sparse accent, 4 pt geometry, quiet system type, calibrated status colour, tested contrast, light and dark. `system` (native macOS) and `carbonfox` are one line away. Every look decision can be overridden from the file.
 4. **Spaceman first.** Workspace state comes straight from spaceman. Other window managers can be added later behind an adapter, but v1 ships spaceman only.
 
 ## 2. Non-goals (v1)
@@ -35,7 +35,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 5 | Extensibility | Built-in modules only for v1. |
 | 6 | Modules v1 | workspaces, front_app, now_playing, clock, cpu, ram, battery, wifi, separator, spacer |
 | 7 | Mouse | Off by default. Optional `click = "switch"` and `scroll = true` on workspaces. |
-| 8 | Look | Default theme `system` (decision 30); `opencode` (real tokens from anomalyco/rune, §7) and `carbonfox` (old SketchyBar config) are presets. Everything can be overridden. |
+| 8 | Look | Default theme `opencode` (decision 31, Anomaly design); `system` (native macOS) and `carbonfox` (old SketchyBar config) are presets. Everything can be overridden. |
 | 9 | Displays | One bar per display. Option `displays = "main"`. |
 | 10 | Audience | Personal first, public later. |
 | 11 | Window gap | Set spaceman `[settings.gaps] top` by hand in dotfiles: at least the bar height, suggested height + 4 (see 27). `rebar doctor` warns when windows would cover the bar. rebar never writes spaceman's config. |
@@ -58,6 +58,9 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 28 | Monochrome default (2026-12-21) | Color only where it carries meaning: app icons show only inside the active workspace capsule (`app_icons = "active"`), the front app is text only, the clock is a muted date + bright time. Text is centered on cap height (optical center) so digits line up with icons. |
 | 29 | Native type (2026-12-21) | Match the macOS menu bar (`NSFont.menuBarFont`: system font 13 pt; status area 22 pt): default `font = "system"` (SF Pro with tabular digits), 13 pt text, 14 pt icons, 18 pt capsule. The front app is bold, like the menu bar's app name. New common key `font_weight`. `SF Mono` stays available. |
 | 30 | System theme default (2026-12-21) | Default `theme = "system"`: native blur background (`bar.blur`), no hairline (new token `bar_border`), AppKit label opacities for text, monochrome active workspace. `opencode` and `carbonfox` stay one line away. Blur is drawn by the window server, not in rebar's memory. |
+| 31 | Anomaly design (2026-12-21) | Applies `docs/research/anomaly-design.md` phases 0–2. Default `theme = "opencode"` as a full preset: 28 pt bar (Anomaly compact row), 22 pt capsule radius 6, padding/gap 16, SF Pro 13 regular everywhere (no bold front app, decision 32), 16 pt icons, blur under a 92% `bg-base` bar with a 1 px hairline. Colours: OpenCode v2 neutrals + `anomaly-rune-ui` steel-blue accent and status inks; faint `#9a9a9a`/`#666666`. Active workspace = `pill_bg_selected` (layer-03) + 1 px `pill_rim` + accent ink (neutral selection, accent never a block). `pill_bg_hover` renamed `pill_bg_selected` (old key still accepted). `system` keeps menu bar geometry (22/18, faint 55%); `carbonfox` is always dark with legible muted text. Workspace spacing per decision 33; icons follow `icon_size`; date and time read as one unit; low battery and offline Wi-Fi colour icon + text with warning ink; paused music steps down to faint; the error badge is a neutral capsule with a danger icon and ink; new pills fade in over 0.15 s; borders are one physical pixel; named fonts honour `medium` and tabular digits. A contrast test holds every built-in text role ≥ 4.5:1. spaceman `gaps.top = 32`. |
+| 32 | One weight (2026-12-21) | Live look: the semibold front app and medium text read as bold. Every module uses `bar.font_weight` (regular); hierarchy comes from tone (text / muted / faint), not weight. Set `font_weight` per module to emphasize. |
+| 33 | Even spacing (2026-12-21) | Measured from snapshots: module gap 16, inside a module 4 (icon–text, date–time). Workspaces: one 12 pt gap between digits and between the active capsule edge and its neighbours; only the active capsule is padded (6 pt). `cpu` and `ram` are back in the default right side. spaceman `gaps.top = 32`. |
 
 ## 4. Architecture
 
@@ -133,35 +136,35 @@ Path: `~/.config/rebar/config.toml` (or `$REBAR_CONFIG`). If the file is missing
 ```toml
 version = 1
 
-theme = "system"          # system (macOS menu bar) | opencode | carbonfox | <name of a [themes.<name>] table>
+theme = "opencode"        # opencode (Anomaly) | system (macOS menu bar) | carbonfox | <name of a [themes.<name>] table>
 appearance = "auto"       # auto | dark | light
 
 [bar]
-height   = 22             # spaceman gaps.top: at least this, suggested height + 4
+height   = 28             # Anomaly compact row; spaceman gaps.top: at least this, suggested height + 4
 displays = "all"          # all | main
 style    = "solid"        # solid (one bar + hairline) | pills (a box per module) | none
-padding  = 12             # left/right inset of the whole bar
-gap      = 14             # space between modules
+padding  = 16             # left/right inset of the whole bar (Anomaly row_px)
+gap      = 16             # space between modules (4 pt grid)
 notch    = "avoid"        # avoid | ignore
 font      = "system"      # system (SF Pro, like the menu bar) | SF Mono | any installed font name
 font_size = 13            # macOS menu bar size
-font_weight = "regular"   # regular | medium | semibold | bold
-icon_size = 14
+font_weight = "regular"   # regular | medium | semibold | bold; one weight for everything
+icon_size = 16            # Anomaly METRICS.icon
 blur      = true          # system blur behind a solid bar, like the menu bar
 
 # Module boxes (style = "pills") and the active-workspace capsule.
 [pill]
-height    = 18
-radius    = 5
+height    = 22
+radius    = 6               # OpenCode radius.md
 padding_x = 0
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.
-# Also available: "wifi", "cpu", "ram", "separator", "spacer", e.g. ["cpu", "ram"].
+# Also available: "wifi", "separator", "spacer"; a nested array shares one pill, e.g. ["cpu", "ram"].
 [layout]
 left   = ["workspaces", "now_playing"]
 center = []
-right  = ["front_app", "battery", "clock"]
+right  = ["front_app", "cpu", "ram", "battery", "clock"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
@@ -225,50 +228,48 @@ accent   = "#3b5cf6"
 
 ## 7. Built-in themes
 
-### Fonts and presets
-`SF Mono` (or any unresolved name) means the system monospaced font. A preset's style overrides apply only where `[bar]`/`[pill]` still equal their built-in defaults.
+### `opencode` (default)
+OpenCode v2 neutrals (`anomalyco/rune` → `themes/opencode/assets/theme.json`) with Anomaly's calmer shared layer (`anomaly-rune-ui`: steel-blue accent, status inks). Geometry comes from the base defaults (§6.1). Rationale and sources: `docs/research/anomaly-design.md`.
 
-### `system` (default)
-Looks like it belongs to macOS: the bar is the system blur (`NSVisualEffectView`, `.menu` material, `bar.blur = true`) with no hairline, and text uses AppKit's label opacities. Monochrome: the active workspace is a light fill, not a color.
+| rebar role | source | dark | light |
+|---|---|---|---|
+| `bar_bg` | v2 bg-base @ 92% (over the system blur) | `#161616eb` | `#ffffffeb` |
+| `bar_border` (1 px hairline) | v2 border-base | `#ffffff1a` | `#0000001a` |
+| `pill_bg` (pills style, error badge) | v2 layer-01 | `#242424` | `#fafafa` |
+| `pill_bg_selected` (active workspace) | v2 layer-03 | `#3a3a3a` | `#eeeeee` |
+| `pill_rim` (1 px ring on the active capsule) | Anomaly top-lit rim | `#ffffff29` | `#0000001f` |
+| `pill_border` | v2 border-base | `#ffffff1a` | `#0000001a` |
+| `text` | v2 text-base | `#fafafa` | `#161616` |
+| `text_muted` | v2 text-muted | `#aeaeae` | `#5c5c5c` |
+| `text_faint` | v2 text-faint, raised for ≥ 4.5:1 on every bar surface (rune: `#808080`) | `#9a9a9a` | `#666666` |
+| `accent` (reserved: a future filled active style) | Anomaly steel blue, fill-safe | `#4671b3` | `#366dbe` |
+| `accent_text` (active workspace label) | Anomaly accent ink | `#8cb8ff` | `#2558b8` |
+| `on_accent` (reserved) | — | `#ffffff` | `#ffffff` |
+| `success` (reserved) / `warning` / `danger` | Anomaly status inks | `#8de8b8` / `#fcbe54` / `#fc9382` | `#1d6746` / `#7c4b02` / `#7f1f29` |
+
+Rules (Anomaly's laws, §2.2 of the research doc): neutral ladder with one sparse accent (ink, never a block); semantic tokens only; 4 pt geometry, radius ladder 2/4/6/8/10, `R_inner = R_outer − inset`; hairlines before shadows; quiet role-based type with tabular digits; status colour on icon + text only when it means something (low battery, offline, config error); one-shot 0.15 s fades only; verify by looking in dark and light; contrast enforced by `ContrastTests`.
+
+### `system`
+Looks like it belongs to macOS: the system blur (`NSVisualEffectView`, `.menu`) with no tint or hairline, AppKit label opacities, monochrome selection. Preset geometry: 22 pt bar, 18 pt capsule, padding 12, 14 pt icons.
 
 | rebar role | dark | light |
 |---|---|---|
-| `bar_bg` / `bar_border` | `#00000000` | `#00000000` |
+| `bar_bg` / `bar_border` / `pill_rim` | `#00000000` | `#00000000` |
 | `pill_bg` | `#ffffff1a` | `#0000000f` |
-| `pill_bg_hover` (active workspace) | `#ffffff26` | `#0000001a` |
+| `pill_bg_selected` | `#ffffff26` | `#0000001a` |
 | `text` (labelColor) | `#ffffff` | `#000000e0` |
 | `text_muted` (secondaryLabel) | `#ffffffb3` | `#000000a6` |
-| `text_faint` (inactive workspaces) | `#ffffff80` | `#00000073` |
-| `accent` | `#0a84ff` | `#007aff` |
+| `text_faint` (55%) | `#ffffff8c` | `#0000008c` |
 | `accent_text` | `#ffffff` | `#000000e0` |
-| `success` / `warning` / `danger` | `#30d158` / `#ff9f0a` / `#ff453a` | `#248a3d` / `#c93400` / `#d70015` |
+| `success` / `warning` / `danger` | `#30d158` / `#ff9f0a` / `#ff8a82` | `#248a3d` / `#c93400` / `#c4000f` |
 
 `rebar snapshot` cannot capture the real blur (the window server draws it); it paints a stand-in tint instead.
 
-### `opencode`
-Tokens copied verbatim from `anomalyco/rune` → `themes/opencode/assets/theme.json` (v2 keys).
-
-| rebar role | rune token | dark | light |
-|---|---|---|---|
-| `bar_bg` | v2-background-bg-base @ 92% | `#161616eb` | `#ffffffeb` |
-| `bar_border` (hairline) | v2-border-border-base | `#ffffff1a` | `#0000001a` |
-| `pill_bg` | v2-background-bg-layer-01 | `#242424` | `#fafafa` |
-| `pill_bg_hover` | v2-background-bg-layer-02 | `#2e2e2e` | `#f2f2f2` |
-| `pill_border` | v2-border-border-base | `#ffffff1a` | `#0000001a` |
-| `text` | v2-text-text-base | `#fafafa` | `#161616` |
-| `text_muted` | v2-text-text-muted | `#aeaeae` | `#5c5c5c` |
-| `text_faint` | v2-text-text-faint (nudged for ≥ 4.5:1 contrast; rune has `#808080`) | `#8a8a8a` | `#707070` |
-| `accent` (active workspace bg) | v2-background-bg-accent | `#3b5cf6` | `#3b5cf6` |
-| `accent_text` | v2-text-text-accent | `#a2bcff` | `#3b5cf6` |
-| `on_accent` (text on accent) | — | `#fafafa` | `#ffffff` |
-| `success` | v2-state-fg-success | `#6bd586` | `#198b43` |
-| `warning` | v2-state-fg-warning | `#f2cf76` | `#cb9f34` |
-| `danger` | v2-state-fg-danger | `#f17471` | `#b82d35` |
-
-Design rules borrowed from spaceman's design-system doc: 4 pt spacing grid; radii 4/6/8 with `R_inner = R_outer − inset`; text sizes 13/12/11 only; **one accent per screen** (only the active workspace uses it); tabular numbers (`tnum`) for every changing number so pills don't jitter.
-
 ### `carbonfox` (your SketchyBar look)
-`bar_bg #161616ee`, `pill_bg #282828`, `text #f2f4f8`, `text_muted #484848`, `accent #78a9ff`, `on_accent #161616`, `danger #ee5396`, `success #25be6a`. The font is `JetBrainsMono Nerd Font` bold 13, radius 5, and `style = "solid"`.
+Always dark (`forceDark`), like Anomaly's HUDs: `bar_bg #161616ee`, `pill_bg #282828`, `pill_bg_selected #3a3a3a`, `pill_rim #ffffff1f`, `text #f2f4f8`, `text_muted #a6a6a6`, `text_faint #949494`, `accent_text #78a9ff`, `warning #f2cf76`, `danger #f2639f`. `JetBrainsMono Nerd Font` bold 13, 36 pt bar, 24 pt pill, radius 5.
+
+### Fonts and presets
+`system` (or `""`/`SF Pro`) is the menu bar font with tabular digits; `SF Mono` (or any unresolved name) is the system monospaced font; installed fonts pick the family face closest to `font_weight` and get tabular digits. A preset's style overrides apply only where `[bar]`/`[pill]` still equal their built-in defaults.
 
 ## 8. CLI
 
@@ -291,7 +292,7 @@ rebar snapshot [--dark|--light] [--out DIR]   render the bar to PNG without scre
 2. In `~/dotfiles/spaceman/config.toml`:
    ```toml
    [settings.gaps]
-   top = 26   # rebar height 22 + 4
+   top = 32   # rebar height 28 + 4
    ```
 3. Write `~/dotfiles/rebar/config.toml`, symlinked to `~/.config/rebar/config.toml`.
 4. `rebar service install`, then quit SketchyBar (`brew services stop sketchybar`).

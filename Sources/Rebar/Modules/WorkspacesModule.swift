@@ -24,12 +24,11 @@ enum WorkspacesModule: BarModuleRenderer {
             makeChip(id: id, apps: occupied[id] ?? [], cfg: cfg, style: style, snapshot: snapshot, ctx: context)
         }
 
+        // One visible gap everywhere: 12 pt between digits and between the active capsule's
+        // edge and its neighbours (4 inner gap + 4 space + 4 inner gap). Only the capsule is padded.
         var elements: [RenderElement] = []
-        elements.reserveCapacity(chips.count * 2 - 1)
         for (index, chip) in chips.enumerated() {
-            if index > 0 {
-                elements.append(RenderElement(.space(2)))
-            }
+            if index > 0 { elements.append(RenderElement(.space(4))) }
             elements.append(chip)
         }
         return ModuleSupport.wrap(elements, style: style, ctx: context)
@@ -110,18 +109,20 @@ enum WorkspacesModule: BarModuleRenderer {
         let showIcons = cfg.appIcons == .all || (cfg.appIcons == .active && activeHere)
         if showIcons, cfg.maxIcons > 0 {
             for app in apps.prefix(cfg.maxIcons) {
-                children.append(RenderElement(.appIcon(pid: app.pid, size: 14)))
+                children.append(RenderElement(.appIcon(pid: app.pid, size: style.iconSize)))
             }
         }
-        // One accent per screen: the active workspace is a quiet capsule with accent text.
-        let background = activeHere && !paused ? ctx.tokens.pillBgHover : nil
+        // One accent per screen: the active workspace is a neutral selected capsule with a
+        // hairline rim and accent ink, never an accent block (Anomaly's neutral selection).
+        let selected = activeHere && !paused
         return RenderElement(
             .chip(
                 children,
-                background: background,
+                background: selected ? ctx.tokens.pillBgSelected : nil,
                 cornerRadius: ctx.resolved.pill.radius,
-                paddingX: 6
-            )
+                paddingX: selected ? 6 : 0
+            ),
+            rim: selected ? ctx.tokens.pillRim : nil
         )
     }
 

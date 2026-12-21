@@ -157,17 +157,26 @@ final class TextRenderer {
         return NSFont.monospacedSystemFont(ofSize: size, weight: weight) as CTFont
     }
 
+    /// Picks the family's face closest to `weight` (so `medium` works for installed fonts)
+    /// and turns on tabular digits, so live numbers never jitter in any font.
     private static func weightedNamedFont(
         _ named: NSFont,
         size: CGFloat,
         weight: FontWeight
     ) -> NSFont? {
+        let target: Int
         switch weight {
-        case .regular, .medium:
-            return nil
-        case .semibold, .bold:
-            let descriptor = named.fontDescriptor.withSymbolicTraits(.bold)
-            return NSFont(descriptor: descriptor, size: size)
+        case .regular: target = 5
+        case .medium: target = 6
+        case .semibold: target = 8
+        case .bold: target = 9
         }
+        let family = named.familyName ?? named.fontName
+        let face = NSFontManager.shared.font(withFamily: family, traits: [], weight: target, size: size) ?? named
+        let tabular = face.fontDescriptor.addingAttributes([.featureSettings: [[
+            NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType,
+            NSFontDescriptor.FeatureKey.selectorIdentifier: kMonospacedNumbersSelector,
+        ]]])
+        return NSFont(descriptor: tabular, size: size) ?? face
     }
 }

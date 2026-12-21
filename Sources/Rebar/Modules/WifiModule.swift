@@ -10,7 +10,8 @@ enum WifiModule: BarModuleRenderer {
         let style = ModuleSupport.style(common: cfg.common, ctx: context, muted: true)
         let connected = context.state.network.isConnected
         let defaultSymbol = connected ? "wifi" : "wifi.slash"
-        let iconColor = connected ? style.iconColor : context.tokens.textMuted
+        // Offline is a state worth seeing: warning ink on icon and label together.
+        let iconColor = connected ? style.iconColor : context.tokens.warning
 
         var elements: [RenderElement] = []
         if let glyph = cfg.common.iconGlyph, !glyph.isEmpty {
@@ -29,7 +30,7 @@ enum WifiModule: BarModuleRenderer {
 
         if cfg.show == .iconLabel {
             let label = connected ? "online" : "offline"
-            let labelColor = connected ? style.textColor : context.tokens.textMuted
+            let labelColor = connected ? style.textColor : context.tokens.warning
             elements.append(ModuleSupport.text(label, style: style, color: labelColor))
         }
         return ModuleSupport.wrap(elements, style: style, ctx: context)

@@ -52,7 +52,7 @@ enum ModuleSupport {
             return RenderElement(.glyph(glyph, font: font, color: style.iconColor))
         }
         if let symbol = common.icon ?? defaultSymbol, !symbol.isEmpty {
-            return RenderElement(.symbol(symbol, size: style.iconSize, color: style.iconColor))
+            return RenderElement(.symbol(symbol, size: style.iconSize, color: style.iconColor), weight: style.weight)
         }
         return nil
     }

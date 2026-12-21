@@ -16,8 +16,8 @@ enum ClockModule: BarModuleRenderer {
             elements.append(icon)
         }
         if !date.isEmpty {
+            // Date and time read as one unit: only the 4 pt element gap separates them.
             elements.append(ModuleSupport.text(date, style: style, color: cfg.common.color ?? context.tokens.textMuted))
-            elements.append(RenderElement(.space(4)))
         }
         elements.append(ModuleSupport.text(label, style: style))
         return ModuleSupport.wrap(elements, style: style, ctx: context)

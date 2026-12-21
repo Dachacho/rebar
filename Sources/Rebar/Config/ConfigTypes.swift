@@ -54,23 +54,23 @@ enum WifiShow: String, Sendable, Equatable, CaseIterable {
 // MARK: - Bar / pill / layout
 
 struct BarConfig: Sendable, Equatable {
-    var height: Double = 22
+    var height: Double = 28
     var displays: BarDisplays = .all
     var style: BarStyle = .solid
-    var padding: Double = 12
-    var gap: Double = 14
+    var padding: Double = 16
+    var gap: Double = 16
     var notch: NotchMode = .avoid
     var font: String = "system"
     var fontSize: Double = 13
     var fontWeight: FontWeight = .regular
-    var iconSize: Double = 14
+    var iconSize: Double = 16
     /// System blur behind a `solid` bar, like the macOS menu bar.
     var blur: Bool = true
 }
 
 struct PillConfig: Sendable, Equatable {
-    var height: Double = 18
-    var radius: Double = 5
+    var height: Double = 22
+    var radius: Double = 6
     var paddingX: Double = 0
     var border: Bool = false
 }
@@ -93,7 +93,7 @@ struct LayoutConfig: Sendable, Equatable {
     ]
     var center: [LayoutSlot] = []
     var right: [LayoutSlot] = [
-        .module("front_app"), .module("battery"), .module("clock"),
+        .module("front_app"), .module("cpu"), .module("ram"), .module("battery"), .module("clock"),
     ]
 }
 
@@ -195,7 +195,7 @@ struct ModuleConfigs: Sendable, Equatable {
 
 struct Config: Sendable, Equatable {
     var version: Int = 1
-    var theme: String = "system"
+    var theme: String = "opencode"
     var appearance: Appearance = .auto
     var bar: BarConfig = BarConfig()
     var pill: PillConfig = PillConfig()

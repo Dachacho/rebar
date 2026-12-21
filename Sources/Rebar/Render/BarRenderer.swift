@@ -2,13 +2,8 @@ import AppKit
 import os
 import QuartzCore
 
-private func makeBarCGColor(_ color: RGBA) -> CGColor {
-    CGColor(
-        srgbRed: CGFloat(color.r),
-        green: CGFloat(color.g),
-        blue: CGFloat(color.b),
-        alpha: CGFloat(color.a)
-    )
+private func makeBarCGColor(_ c: RGBA) -> CGColor {
+    CGColor(srgbRed: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: CGFloat(c.a))
 }
 
 /// Owns one borderless panel per display and diffs pill layers against `BarSections`.
@@ -275,6 +270,7 @@ final class BarRenderer {
                 entry.layers[key] = created
                 layer = created
                 isNew = true
+                created.add(Self.appearFade, forKey: "appear")
             }
 
             applyPillStyle(layer: layer, barStyle: bar.style, item: item, tokens: tokens, appearance: appearance, scale: scale)
@@ -322,7 +318,7 @@ final class BarRenderer {
         case .pills:
             layer.backgroundColor = makeBarCGColor(tokens.pillBg.resolve(appearance))
             layer.cornerRadius = item.cornerRadius
-            layer.borderWidth = item.border ? 1 : 0
+            layer.borderWidth = item.border ? 1 / scale : 0
             layer.borderColor = item.border ? makeBarCGColor(tokens.pillBorder.resolve(appearance)) : nil
         case .solid, .none:
             layer.backgroundColor = makeBarCGColor(.clear)

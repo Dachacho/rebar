@@ -5,35 +5,35 @@ import Testing
 private let configSpecExample = """
 version = 1
 
-theme = "system"          # system (macOS menu bar) | opencode | carbonfox | <name of a [themes.<name>] table>
+theme = "opencode"        # opencode (Anomaly) | system (macOS menu bar) | carbonfox | <name of a [themes.<name>] table>
 appearance = "auto"       # auto | dark | light
 
 [bar]
-height   = 22             # spaceman gaps.top: at least this, suggested height + 4
+height   = 28             # Anomaly compact row; spaceman gaps.top: at least this, suggested height + 4
 displays = "all"          # all | main
 style    = "solid"        # solid (one bar + hairline) | pills (a box per module) | none
-padding  = 12             # left/right inset of the whole bar
-gap      = 14             # space between modules
+padding  = 16             # left/right inset of the whole bar (Anomaly row_px)
+gap      = 16             # space between modules (4 pt grid)
 notch    = "avoid"        # avoid | ignore
 font      = "system"      # system (SF Pro, like the menu bar) | SF Mono | any installed font name
 font_size = 13            # macOS menu bar size
-font_weight = "regular"   # regular | medium | semibold | bold
-icon_size = 14
+font_weight = "regular"   # regular | medium | semibold | bold; one weight for everything
+icon_size = 16            # Anomaly METRICS.icon
 blur      = true          # system blur behind a solid bar, like the menu bar
 
 # Module boxes (style = "pills") and the active-workspace capsule.
 [pill]
-height    = 18
-radius    = 5
+height    = 22
+radius    = 6               # OpenCode radius.md
 padding_x = 0
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.
-# Also available: "wifi", "cpu", "ram", "separator", "spacer", e.g. ["cpu", "ram"].
+# Also available: "wifi", "separator", "spacer"; a nested array shares one pill, e.g. ["cpu", "ram"].
 [layout]
 left   = ["workspaces", "now_playing"]
 center = []
-right  = ["front_app", "battery", "clock"]
+right  = ["front_app", "cpu", "ram", "battery", "clock"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
@@ -97,11 +97,11 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
         nowPlaying: NowPlayingConfig(common: CommonModuleConfig(icon: "music.note"))
     ))
     #expect(config == expected)
-    #expect(config.theme == "system")
+    #expect(config.theme == "opencode")
     #expect(config.appearance == .auto)
     #expect(config.layout.left == [.module("workspaces"), .module("now_playing")])
     #expect(config.layout.center.isEmpty)
-    #expect(config.layout.right == [.module("front_app"), .module("battery"), .module("clock")])
+    #expect(config.layout.right == [.module("front_app"), .module("cpu"), .module("ram"), .module("battery"), .module("clock")])
     #expect(config.modules.workspaces == WorkspacesConfig())
     #expect(config.modules.frontApp == FrontAppConfig())
     #expect(config.modules.nowPlaying.sources == ["spotify", "music"])
@@ -136,7 +136,7 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     #expect(partial.bar.style == .solid)
     #expect(partial.bar.fontWeight == .semibold)
     #expect(partial.pill.border)
-    #expect(partial.pill.radius == 5)
+    #expect(partial.pill.radius == 6)
     #expect(partial.layout == LayoutConfig())
     #expect(partial.modules == ModuleConfigs())
 

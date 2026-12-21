@@ -20,17 +20,25 @@ struct RenderElement: Sendable, Equatable {
     var background: ColorPair?
     var cornerRadius: Double?
     var horizontalPadding: Double?
+    /// Hairline ring drawn around a chip's background (`pill_rim`).
+    var rim: ColorPair?
+    /// SF Symbol weight; `nil` uses the bar's weight.
+    var weight: FontWeight?
 
     init(
         _ content: Content,
         background: ColorPair? = nil,
         cornerRadius: Double? = nil,
-        horizontalPadding: Double? = nil
+        horizontalPadding: Double? = nil,
+        rim: ColorPair? = nil,
+        weight: FontWeight? = nil
     ) {
         self.content = content
         self.background = background
         self.cornerRadius = cornerRadius
         self.horizontalPadding = horizontalPadding
+        self.rim = rim
+        self.weight = weight
     }
 }
 

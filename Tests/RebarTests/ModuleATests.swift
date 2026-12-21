@@ -112,9 +112,8 @@ struct ModuleATests {
         )
         let ctx = moduleAContext(config: config, state: state)
         let elements = WorkspacesModule.render(ctx)
-        try #require(elements.count == 5)
-        #expect(elements[1] == RenderElement(.space(2)))
-        #expect(elements[3] == RenderElement(.space(2)))
+        try #require(elements.count == 5) // chip, 4 pt space, chip, ... (12 pt visible gap)
+        #expect(elements[1] == RenderElement(.space(4)))
 
         let chips = moduleAChips(elements)
         try #require(chips.count == 3)
@@ -123,7 +122,7 @@ struct ModuleATests {
         // Display D1 is active on "3"; "1" is active on the other display.
         #expect(moduleAChipStyle(chips[0])?.background == nil)
         #expect(moduleAChipStyle(chips[1])?.background == nil)
-        #expect(moduleAChipStyle(chips[2])?.background == ctx.tokens.pillBgHover)
+        #expect(moduleAChipStyle(chips[2])?.background == ctx.tokens.pillBgSelected)
         #expect(moduleAChipStyle(chips[2])?.cornerRadius == ctx.resolved.pill.radius)
         #expect(moduleAChipStyle(chips[2])?.paddingX == 6)
         #expect(moduleAChipTextColor(chips[0]) == ctx.tokens.textMuted)
@@ -152,7 +151,7 @@ struct ModuleATests {
         let ctx = moduleAContext(config: config, state: state, display: moduleASecondaryDisplay)
         let chips = moduleAChips(WorkspacesModule.render(ctx))
         try #require(chips.count == 3)
-        #expect(moduleAChipStyle(chips[0])?.background == ctx.tokens.pillBgHover)
+        #expect(moduleAChipStyle(chips[0])?.background == ctx.tokens.pillBgSelected)
         #expect(moduleAChipStyle(chips[2])?.background == nil)
         #expect(moduleAChipTextColor(chips[0]) == ctx.tokens.accentText)
         #expect(moduleAChipTextColor(chips[2]) == ctx.tokens.textMuted)
@@ -222,8 +221,8 @@ struct ModuleATests {
         let chips = moduleAChips(WorkspacesModule.render(moduleAContext(config: config, state: state)))
         try #require(chips.count == 1)
         #expect(moduleAChipChildren(chips[0]) == [
-            RenderElement(.appIcon(pid: 1, size: 14)),
-            RenderElement(.appIcon(pid: 2, size: 14)),
+            RenderElement(.appIcon(pid: 1, size: 16)),
+            RenderElement(.appIcon(pid: 2, size: 16)),
         ])
     }
 
@@ -251,7 +250,7 @@ struct ModuleATests {
             return
         }
         #expect(background == custom)
-        #expect(cornerRadius == 5)
+        #expect(cornerRadius == 6)
         #expect(paddingX == 5)
         #expect(children.count == 1)
     }
@@ -273,9 +272,9 @@ struct ModuleATests {
         config.modules.frontApp.icon = true
         let state = BarState(frontApp: FrontAppInfo(name: "A very long application name", bundleID: nil, pid: 42))
         let ctx = moduleAContext(config: config, state: state)
-        let font = ResolvedFont(name: "system", size: 13, weight: .bold)
+        let font = ResolvedFont(name: "system", size: 13, weight: .regular)
         #expect(FrontAppModule.render(ctx) == [
-            RenderElement(.appIcon(pid: 42, size: 14)),
+            RenderElement(.appIcon(pid: 42, size: 16)),
             RenderElement(.text("A very lo…", font: font, color: ctx.tokens.text)),
         ])
 

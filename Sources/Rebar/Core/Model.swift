@@ -95,7 +95,10 @@ struct ThemeTokens: Sendable, Equatable {
     /// Hairline along the bar's bottom edge (`style = "solid"`); clear hides it.
     var barBorder: ColorPair
     var pillBg: ColorPair
-    var pillBgHover: ColorPair
+    /// Active workspace capsule fill (alias `pill_bg_hover` in config).
+    var pillBgSelected: ColorPair
+    /// Hairline ring on the active capsule (Anomaly's top-lit rim); clear hides it.
+    var pillRim: ColorPair
     var pillBorder: ColorPair
     var text: ColorPair
     var textMuted: ColorPair
@@ -113,7 +116,8 @@ struct ThemeOverrides: Sendable, Equatable {
     var barBg: ColorPair?
     var barBorder: ColorPair?
     var pillBg: ColorPair?
-    var pillBgHover: ColorPair?
+    var pillBgSelected: ColorPair?
+    var pillRim: ColorPair?
     var pillBorder: ColorPair?
     var text: ColorPair?
     var textMuted: ColorPair?
@@ -139,6 +143,10 @@ struct ThemeStyleOverrides: Sendable, Equatable {
     var iconSize: Double?
     var pillHeight: Double?
     var pillPaddingX: Double?
+    /// Weight of the front app name; `nil` uses the bar weight.
+    var emphasisWeight: FontWeight?
+    /// Always render dark (an always-dark flavour, like Anomaly's HUDs).
+    var forceDark: Bool = false
 }
 
 struct ResolvedTheme: Sendable, Equatable {

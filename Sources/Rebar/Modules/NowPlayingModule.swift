@@ -14,7 +14,10 @@ enum NowPlayingModule: BarModuleRenderer {
         let title = (info.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if artist.isEmpty && title.isEmpty { return [] }
 
-        let style = ModuleSupport.style(common: cfg.common, ctx: context, muted: true)
+        var style = ModuleSupport.style(common: cfg.common, ctx: context, muted: true)
+        // Paused (with hide_when_paused = false) steps down one tone: faint icon and text.
+        if !info.isPlaying, cfg.common.color == nil { style.textColor = context.tokens.textFaint }
+        if !info.isPlaying, cfg.common.iconColor == nil { style.iconColor = context.tokens.textFaint }
         let filled = ModuleSupport.fill(cfg.format, ["artist": artist, "title": title])
         let cleaned: String
         if artist.isEmpty || title.isEmpty {
@@ -24,7 +27,7 @@ enum NowPlayingModule: BarModuleRenderer {
         }
         let label = ModuleSupport.truncate(cleaned, maxChars: cfg.maxChars)
 
-        let textColor = info.isPlaying ? style.textColor : context.tokens.textMuted
+        let textColor = style.textColor
         var elements: [RenderElement] = []
         if let icon = ModuleSupport.icon(common: cfg.common, defaultSymbol: "music.note", style: style) {
             elements.append(icon)

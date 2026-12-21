@@ -173,6 +173,7 @@ final class BarController {
     // MARK: - Rendering
 
     private func resolvedAppearance() -> ColorAppearance {
+        if store.resolved.theme.styleOverrides?.forceDark == true { return .dark }
         if let forced = Snapshot.request?.appearance { return forced }
         switch store.config.appearance {
         case .dark: return .dark

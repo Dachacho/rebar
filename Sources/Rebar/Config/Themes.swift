@@ -4,7 +4,7 @@ import Foundation
 
 extension ConfigDecoder {
     static let themeKeys: Set<String> = [
-        "bar_bg", "bar_border", "pill_bg", "pill_bg_hover", "pill_border", "text", "text_muted", "text_faint",
+        "bar_bg", "bar_border", "pill_bg", "pill_bg_selected", "pill_bg_hover", "pill_rim", "pill_border", "text", "text_muted", "text_faint",
         "accent", "accent_text", "on_accent", "success", "warning", "danger",
     ]
 
@@ -19,7 +19,9 @@ extension ConfigDecoder {
             overrides.barBg = try themeColor(sub, "bar_bg")
             overrides.barBorder = try themeColor(sub, "bar_border")
             overrides.pillBg = try themeColor(sub, "pill_bg")
-            overrides.pillBgHover = try themeColor(sub, "pill_bg_hover")
+            let legacySelected = try themeColor(sub, "pill_bg_hover")
+            overrides.pillBgSelected = try themeColor(sub, "pill_bg_selected") ?? legacySelected
+            overrides.pillRim = try themeColor(sub, "pill_rim")
             overrides.pillBorder = try themeColor(sub, "pill_border")
             overrides.text = try themeColor(sub, "text")
             overrides.textMuted = try themeColor(sub, "text_muted")
@@ -52,63 +54,76 @@ private enum ThemePalette {
         ColorPair(dark: rgba(dark), light: rgba(light ?? dark))
     }
 
-    /// Default: macOS menu bar look. Label colors follow AppKit's label/secondary/tertiary
-    /// opacities; the bar itself is the system blur (`bar.blur`), so `bar_bg` is clear.
+    /// Default (SPEC §7, decision 31): OpenCode v2 neutrals with Anomaly's calmer layer
+    /// (`anomaly-rune-ui`): steel-blue accent, status inks, layer-03 selection with a lit rim.
+    static let opencode = ThemeTokens(
+        barBg: pair("#161616eb", "#ffffffeb"),
+        barBorder: pair("#ffffff1a", "#0000001a"),
+        pillBg: pair("#242424", "#fafafa"),
+        pillBgSelected: pair("#3a3a3a", "#eeeeee"),
+        pillRim: pair("#ffffff29", "#0000001f"),
+        pillBorder: pair("#ffffff1a", "#0000001a"),
+        text: pair("#fafafa", "#161616"),
+        textMuted: pair("#aeaeae", "#5c5c5c"),
+        // Rune's faint is #808080; raised so 13 pt text clears 4.5:1 on every bar surface.
+        textFaint: pair("#9a9a9a", "#666666"),
+        accent: pair("#4671b3", "#366dbe"),
+        accentText: pair("#8cb8ff", "#2558b8"),
+        onAccent: pair("#ffffff"),
+        success: pair("#8de8b8", "#1d6746"),
+        warning: pair("#fcbe54", "#7c4b02"),
+        danger: pair("#fc9382", "#7f1f29")
+    )
+
+    /// macOS menu bar look: system blur (`bar.blur`) with no tint, AppKit label opacities.
     static let system = ThemeTokens(
         barBg: pair("#00000000"),
         barBorder: pair("#00000000"),
         pillBg: pair("#ffffff1a", "#0000000f"),
-        pillBgHover: pair("#ffffff26", "#0000001a"),
+        pillBgSelected: pair("#ffffff26", "#0000001a"),
+        pillRim: pair("#00000000"),
         pillBorder: pair("#ffffff1f", "#0000001f"),
         text: pair("#ffffff", "#000000e0"),
         textMuted: pair("#ffffffb3", "#000000a6"),
-        textFaint: pair("#ffffff80", "#00000073"),
+        textFaint: pair("#ffffff8c", "#0000008c"),
         accent: pair("#0a84ff", "#007aff"),
         accentText: pair("#ffffff", "#000000e0"),
         onAccent: pair("#ffffff"),
         success: pair("#30d158", "#248a3d"),
         warning: pair("#ff9f0a", "#c93400"),
-        danger: pair("#ff453a", "#d70015")
+        // Apple red lifted/deepened so small text clears 4.5:1 on the blur and error capsule.
+        danger: pair("#ff8a82", "#c4000f")
     )
 
-    /// Tokens copied verbatim from `anomalyco/rune` -> `themes/opencode/assets/theme.json` (SPEC §7).
-    static let opencode = ThemeTokens(
-        barBg: pair("#161616eb", "#ffffffeb"),
-        barBorder: pair("#ffffff1a", "#0000001a"),
-        pillBg: pair("#242424", "#fafafa"),
-        pillBgHover: pair("#2e2e2e", "#f2f2f2"),
-        pillBorder: pair("#ffffff1a", "#0000001a"),
-        text: pair("#fafafa", "#161616"),
-        textMuted: pair("#aeaeae", "#5c5c5c"),
-        // Rune uses #808080 in both modes; nudged so small text stays >= 4.5:1 (SPEC §7).
-        textFaint: pair("#8a8a8a", "#707070"),
-        accent: pair("#3b5cf6"),
-        accentText: pair("#a2bcff", "#3b5cf6"),
-        onAccent: pair("#fafafa", "#ffffff"),
-        success: pair("#6bd586", "#198b43"),
-        warning: pair("#f2cf76", "#cb9f34"),
-        danger: pair("#f17471", "#b82d35")
-    )
-
-    /// Preset kept from the old SketchyBar look (SPEC §7 carbonfox).
+    /// Old SketchyBar look; an always-dark flavour (`forceDark`), like Anomaly's HUDs.
     static let carbonfox = ThemeTokens(
         barBg: pair("#161616ee"),
         barBorder: pair("#ffffff1a"),
         pillBg: pair("#282828"),
-        pillBgHover: pair("#282828"),
+        pillBgSelected: pair("#3a3a3a"),
+        pillRim: pair("#ffffff1f"),
         pillBorder: pair("#ffffff1a"),
         text: pair("#f2f4f8"),
-        textMuted: pair("#484848"),
-        textFaint: pair("#808080"),
+        textMuted: pair("#a6a6a6"),
+        textFaint: pair("#949494"),
         accent: pair("#78a9ff"),
         accentText: pair("#78a9ff"),
         onAccent: pair("#161616"),
         success: pair("#25be6a"),
         warning: pair("#f2cf76"),
-        danger: pair("#ee5396")
+        danger: pair("#f2639f")
     )
 
-    /// Keeps the old SketchyBar sizes (36 pt bar, 13 pt text) instead of the thin default.
+    /// The native look keeps menu bar geometry: 22 pt bar, 18 pt capsule, regular weight.
+    static let systemStyle = ThemeStyleOverrides(
+        fontWeight: .regular,
+        barHeight: 22,
+        barPadding: 12,
+        iconSize: 14,
+        pillHeight: 18
+    )
+
+    /// Keeps the old SketchyBar sizes (36 pt bar, 13 pt bold Nerd Font).
     static let carbonfoxStyle = ThemeStyleOverrides(
         font: "JetBrainsMono Nerd Font",
         fontWeight: .bold,
@@ -120,7 +135,9 @@ private enum ThemePalette {
         fontSize: 13,
         iconSize: 13,
         pillHeight: 24,
-        pillPaddingX: 8
+        pillPaddingX: 8,
+        emphasisWeight: .bold,
+        forceDark: true
     )
 
     static func apply(_ overrides: ThemeOverrides?, to base: ThemeTokens) -> ThemeTokens {
@@ -129,7 +146,8 @@ private enum ThemePalette {
         if let v = overrides.barBg { tokens.barBg = v }
         if let v = overrides.barBorder { tokens.barBorder = v }
         if let v = overrides.pillBg { tokens.pillBg = v }
-        if let v = overrides.pillBgHover { tokens.pillBgHover = v }
+        if let v = overrides.pillBgSelected { tokens.pillBgSelected = v }
+        if let v = overrides.pillRim { tokens.pillRim = v }
         if let v = overrides.pillBorder { tokens.pillBorder = v }
         if let v = overrides.text { tokens.text = v }
         if let v = overrides.textMuted { tokens.textMuted = v }
@@ -150,14 +168,13 @@ enum ThemeResolver {
     /// Picks the base preset, applies `[themes.<name>]` overrides, then folds preset style
     /// overrides into `bar`/`pill` only where the user's value still equals the built-in default.
     static func resolve(_ config: Config) -> ResolvedConfig {
-        let isCarbonfox = config.theme == "carbonfox"
         let base: ThemeTokens
+        let styleOverrides: ThemeStyleOverrides?
         switch config.theme {
-        case "carbonfox": base = ThemePalette.carbonfox
-        case "opencode": base = ThemePalette.opencode
-        default: base = ThemePalette.system
+        case "carbonfox": (base, styleOverrides) = (ThemePalette.carbonfox, ThemePalette.carbonfoxStyle)
+        case "system": (base, styleOverrides) = (ThemePalette.system, ThemePalette.systemStyle)
+        default: (base, styleOverrides) = (ThemePalette.opencode, nil)
         }
-        let styleOverrides: ThemeStyleOverrides? = isCarbonfox ? ThemePalette.carbonfoxStyle : nil
         let tokens = ThemePalette.apply(config.themes[config.theme], to: base)
         let theme = ResolvedTheme(tokens: tokens, styleOverrides: styleOverrides)
 

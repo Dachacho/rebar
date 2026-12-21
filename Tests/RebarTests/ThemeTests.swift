@@ -100,17 +100,18 @@ private func themeRichConfig() -> Config {
     #expect(tokens.barBg == themePair("#161616eb", "#ffffffeb"))
     #expect(tokens.barBorder == themePair("#ffffff1a", "#0000001a"))
     #expect(tokens.pillBg == themePair("#242424", "#fafafa"))
-    #expect(tokens.pillBgHover == themePair("#2e2e2e", "#f2f2f2"))
+    #expect(tokens.pillBgSelected == themePair("#3a3a3a", "#eeeeee"))
+    #expect(tokens.pillRim == themePair("#ffffff29", "#0000001f"))
     #expect(tokens.pillBorder == themePair("#ffffff1a", "#0000001a"))
     #expect(tokens.text == themePair("#fafafa", "#161616"))
     #expect(tokens.textMuted == themePair("#aeaeae", "#5c5c5c"))
-    #expect(tokens.textFaint == themePair("#8a8a8a", "#707070"))
-    #expect(tokens.accent == themePair("#3b5cf6"))
-    #expect(tokens.accentText == themePair("#a2bcff", "#3b5cf6"))
-    #expect(tokens.onAccent == themePair("#fafafa", "#ffffff"))
-    #expect(tokens.success == themePair("#6bd586", "#198b43"))
-    #expect(tokens.warning == themePair("#f2cf76", "#cb9f34"))
-    #expect(tokens.danger == themePair("#f17471", "#b82d35"))
+    #expect(tokens.textFaint == themePair("#9a9a9a", "#666666"))
+    #expect(tokens.accent == themePair("#4671b3", "#366dbe"))
+    #expect(tokens.accentText == themePair("#8cb8ff", "#2558b8"))
+    #expect(tokens.onAccent == themePair("#ffffff"))
+    #expect(tokens.success == themePair("#8de8b8", "#1d6746"))
+    #expect(tokens.warning == themePair("#fcbe54", "#7c4b02"))
+    #expect(tokens.danger == themePair("#fc9382", "#7f1f29"))
     // Exact 8-bit alpha byte for the translucent border token.
     #expect(tokens.pillBorder.dark == themeRGBA("#ffffff1a"))
     #expect(tokens.pillBorder.light == themeRGBA("#0000001a"))
@@ -123,20 +124,21 @@ private func themeRichConfig() -> Config {
     let tokens = resolved.theme.tokens
     #expect(tokens.barBg == themePair("#161616ee"))
     #expect(tokens.pillBg == themePair("#282828"))
-    #expect(tokens.pillBgHover == themePair("#282828"))
+    #expect(tokens.pillBgSelected == themePair("#3a3a3a"))
     #expect(tokens.pillBorder == themePair("#ffffff1a"))
     #expect(tokens.text == themePair("#f2f4f8"))
-    #expect(tokens.textMuted == themePair("#484848"))
-    #expect(tokens.textFaint == themePair("#808080"))
+    #expect(tokens.textMuted == themePair("#a6a6a6"))
+    #expect(tokens.textFaint == themePair("#949494"))
     #expect(tokens.accent == themePair("#78a9ff"))
     #expect(tokens.accentText == themePair("#78a9ff"))
     #expect(tokens.onAccent == themePair("#161616"))
     #expect(tokens.success == themePair("#25be6a"))
     #expect(tokens.warning == themePair("#f2cf76"))
-    #expect(tokens.danger == themePair("#ee5396"))
+    #expect(tokens.danger == themePair("#f2639f"))
     let expectedStyle = ThemeStyleOverrides(
         font: "JetBrainsMono Nerd Font", fontWeight: .bold, pillRadius: 5, barStyle: .solid,
-        barHeight: 36, barPadding: 8, barGap: 4, fontSize: 13, iconSize: 13, pillHeight: 24, pillPaddingX: 8
+        barHeight: 36, barPadding: 8, barGap: 4, fontSize: 13, iconSize: 13, pillHeight: 24, pillPaddingX: 8,
+        emphasisWeight: .bold, forceDark: true
     )
     #expect(resolved.theme.styleOverrides == expectedStyle)
     #expect(resolved.theme.styleOverrides?.font == "JetBrainsMono Nerd Font")
@@ -201,7 +203,7 @@ private func themeRichConfig() -> Config {
     let config = Config(
         theme: "full",
         themes: ["full": ThemeOverrides(
-            barBg: themePair("#010101"), pillBg: themePair("#020202"), pillBgHover: themePair("#030303"),
+            barBg: themePair("#010101"), pillBg: themePair("#020202"), pillBgSelected: themePair("#030303"),
             pillBorder: themePair("#040404"), text: themePair("#050505"), textMuted: themePair("#060606"),
             textFaint: themePair("#070707"), accent: themePair("#080808"), accentText: themePair("#090909"),
             onAccent: themePair("#0a0a0a"), success: themePair("#0b0b0b"), warning: themePair("#0c0c0c"),
@@ -211,7 +213,7 @@ private func themeRichConfig() -> Config {
     let tokens = ThemeResolver.resolve(config).theme.tokens
     #expect(tokens.barBg == themePair("#010101"))
     #expect(tokens.pillBg == themePair("#020202"))
-    #expect(tokens.pillBgHover == themePair("#030303"))
+    #expect(tokens.pillBgSelected == themePair("#030303"))
     #expect(tokens.pillBorder == themePair("#040404"))
     #expect(tokens.text == themePair("#050505"))
     #expect(tokens.textMuted == themePair("#060606"))
@@ -244,7 +246,7 @@ private func themeRichConfig() -> Config {
     ])
     let openResolved = ThemeResolver.resolve(open)
     #expect(openResolved.theme.tokens.danger == themePair("#abcdef"))
-    #expect(openResolved.theme.tokens.accent == themePair("#3b5cf6"))
+    #expect(openResolved.theme.tokens.accent == themePair("#4671b3", "#366dbe"))
 }
 
 @Test func themeResolverUnknownThemeAndAppearanceResolution() throws {

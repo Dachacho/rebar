@@ -84,7 +84,8 @@ func nowPlayingHidesWhenPaused() {
     #expect(elements.count == 2)
     let text = moduleBText(elements.last)
     #expect(text?.text == "A – T")
-    #expect(text?.color == ctx.tokens.textMuted)
+    #expect(text?.color == ctx.tokens.textFaint) // paused steps down one tone
+    #expect(moduleBSymbol(elements.first)?.color == ctx.tokens.textFaint)
 }
 
 @Test @MainActor
@@ -148,7 +149,7 @@ func clockFormatsFixedDateAndIcon() throws {
     var config = Config()
     config.modules.clock.format = "%Y-%m-%d %H:%M"
     let dated = ClockModule.render(moduleBContext(config: config, now: date))
-    #expect(dated.count == 3)
+    #expect(dated.count == 2)
     #expect(moduleBText(dated.first)?.text == "Thu 05")
     config.modules.clock.date = ""
     let ctx = moduleBContext(config: config, now: date)
@@ -266,7 +267,7 @@ func wifiOnlineOfflineSymbols() {
     #expect(offline.count == 1)
     let offlineIcon = moduleBSymbol(offline.first)
     #expect(offlineIcon?.name == "wifi.slash")
-    #expect(offlineIcon?.color == offlineCtx.tokens.textMuted)
+    #expect(offlineIcon?.color == offlineCtx.tokens.warning)
 }
 
 @Test @MainActor
@@ -289,10 +290,10 @@ func wifiShowsLabelInIconLabelMode() {
     #expect(offline.count == 2)
     let offlineIcon = moduleBSymbol(offline.first)
     #expect(offlineIcon?.name == "wifi.slash")
-    #expect(offlineIcon?.color == offlineCtx.tokens.textMuted)
+    #expect(offlineIcon?.color == offlineCtx.tokens.warning)
     let offlineLabel = moduleBText(offline.last)
     #expect(offlineLabel?.text == "offline")
-    #expect(offlineLabel?.color == offlineCtx.tokens.textMuted)
+    #expect(offlineLabel?.color == offlineCtx.tokens.warning)
 }
 
 @Test @MainActor
@@ -306,7 +307,7 @@ func wifiUsesGlyphAndCustomIcon() {
     #expect(offline.count == 1)
     let glyph = moduleBGlyph(offline.first)
     #expect(glyph?.glyph == "W")
-    #expect(glyph?.color == offlineCtx.tokens.textMuted)
+    #expect(glyph?.color == offlineCtx.tokens.warning)
 
     state.network = NetworkInfo(isConnected: true, rssi: -40)
     let onlineCtx = moduleBContext(config: config, state: state)
@@ -359,7 +360,7 @@ func modulesWrapWhenBackgroundConfigured() {
         Issue.record("expected a wrapped chip")
         return
     }
-    #expect(children.count == 3) // muted date, space, time
+    #expect(children.count == 2) // muted date, time
     #expect(bg == background)
     #expect(radius == ctx.resolved.pill.radius)
     #expect(paddingX == 4)

@@ -7,7 +7,7 @@ enum FrontAppModule: BarModuleRenderer {
         let cfg = context.config.modules.frontApp
         guard !ModuleSupport.hidden(cfg.common) else { return [] }
         guard let app = context.state.frontApp else { return [] }
-        let style = ModuleSupport.style(common: cfg.common, ctx: context, weight: .bold)
+        let style = ModuleSupport.style(common: cfg.common, ctx: context, weight: context.resolved.theme.styleOverrides?.emphasisWeight)
 
         var elements: [RenderElement] = []
         if cfg.icon {

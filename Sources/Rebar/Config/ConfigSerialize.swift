@@ -167,7 +167,7 @@ enum ConfigSerializer {
     private static func themeFields(_ overrides: ThemeOverrides) -> [String] {
         var fields: [String] = []
         let pairs: [(String, ColorPair?)] = [
-            ("bar_bg", overrides.barBg), ("bar_border", overrides.barBorder), ("pill_bg", overrides.pillBg), ("pill_bg_hover", overrides.pillBgHover),
+            ("bar_bg", overrides.barBg), ("bar_border", overrides.barBorder), ("pill_bg", overrides.pillBg), ("pill_bg_selected", overrides.pillBgSelected), ("pill_rim", overrides.pillRim),
             ("pill_border", overrides.pillBorder), ("text", overrides.text), ("text_muted", overrides.textMuted),
             ("text_faint", overrides.textFaint), ("accent", overrides.accent), ("accent_text", overrides.accentText),
             ("on_accent", overrides.onAccent), ("success", overrides.success), ("warning", overrides.warning),
