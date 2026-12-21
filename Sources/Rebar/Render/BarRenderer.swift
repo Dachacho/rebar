@@ -28,13 +28,16 @@ final class BarRenderer {
         var errorBadge: String?
         var rootDraw: RootDrawState?
         var isOrderedFront = false
+        var needsRender = true
         var contentScale: Double = 1
+        var cgBounds: CGRect = .zero
 
-        init(uuid: String, screen: NSScreen, info: DisplayInfo, panel: BarPanel) {
+        init(uuid: String, screen: NSScreen, info: DisplayInfo, panel: BarPanel, cgBounds: CGRect) {
             self.uuid = uuid
             self.screen = screen
             self.info = info
             self.panel = panel
+            self.cgBounds = cgBounds
         }
     }
 
@@ -77,10 +80,12 @@ final class BarRenderer {
             seen.insert(uuid)
             infos.append(info)
 
+            let cgBounds = Self.displayID(for: screen).map(CGDisplayBounds) ?? .zero
             let entry: PanelEntry
             if let existing = entries[uuid] {
                 existing.screen = screen
                 existing.info = info
+                existing.cgBounds = cgBounds
                 entry = existing
             } else {
                 let frame = Self.panelFrame(for: screen, barHeight: currentBarHeight)
@@ -88,7 +93,8 @@ final class BarRenderer {
                     uuid: uuid,
                     screen: screen,
                     info: info,
-                    panel: BarPanel(frame: frame)
+                    panel: BarPanel(frame: frame),
+                    cgBounds: cgBounds
                 )
                 entries[uuid] = created
                 entry = created
@@ -121,13 +127,16 @@ final class BarRenderer {
 
     func update(display: DisplayInfo, sections: BarSections, errorBadge: String?) {
         guard let entry = entries[display.uuid] else { return }
+        let unchanged = entry.info == display && entry.sections == sections && entry.errorBadge == errorBadge
         entry.info = display
         entry.sections = sections
         entry.errorBadge = errorBadge
-        // Non-main panels (`displays = "main"`) and fullscreen-covered panels stay ordered out
-        // and skip redraws until they become visible again.
-        if resolved?.bar.displays == .main, !entry.info.isMain { return }
-        if hiddenDisplays.contains(entry.uuid) { return }
+        // Non-main panels (`displays = "main"`) and fullscreen-covered panels skip redraws until visible.
+        if (resolved?.bar.displays == .main && !entry.info.isMain) || hiddenDisplays.contains(entry.uuid) {
+            if !unchanged { entry.needsRender = true }
+            return
+        }
+        guard !unchanged || entry.needsRender else { return }
         renderEntry(entry, forceRedraw: false)
     }
 
@@ -143,7 +152,7 @@ final class BarRenderer {
         hiddenDisplays = hidden
         let onlyMain = resolved?.bar.displays == .main
         for uuid in revealed {
-            guard let entry = entries[uuid], !onlyMain || entry.info.isMain else { continue }
+            guard let entry = entries[uuid], entry.needsRender, !onlyMain || entry.info.isMain else { continue }
             renderEntry(entry, forceRedraw: false)
         }
         applyVisibility()
@@ -152,10 +161,8 @@ final class BarRenderer {
     /// Each display's bounds in the window server's global top-left coordinate space.
     var displayFootprints: [DisplayFootprint] {
         entries.values.compactMap { entry in
-            guard let displayID = Self.displayID(for: entry.screen) else { return nil }
-            let bounds = CGDisplayBounds(displayID)
-            guard bounds.width > 0, bounds.height > 0 else { return nil }
-            return DisplayFootprint(id: entry.uuid, bounds: bounds)
+            guard entry.cgBounds.width > 0, entry.cgBounds.height > 0 else { return nil }
+            return DisplayFootprint(id: entry.uuid, bounds: entry.cgBounds)
         }
     }
 
@@ -195,6 +202,7 @@ final class BarRenderer {
     private func renderEntry(_ entry: PanelEntry, forceRedraw: Bool) {
         applyPanelFrame(entry)
         guard let resolved else { return }
+        entry.needsRender = false
 
         let bar = resolved.bar
         let pill = resolved.pill
@@ -246,33 +254,15 @@ final class BarRenderer {
             auxTopRightMinX: screen.auxiliaryTopRightArea.map { Double($0.minX - screenFrame.minX) }
         )
         let laidOut = BarLayout.layoutBar(
-            sections: entry.sections,
-            errorBadge: entry.errorBadge,
-            bar: bar,
-            pill: pill,
-            resolved: resolved,
-            geometry: geometry,
-            text: textRenderer
+            sections: entry.sections, errorBadge: entry.errorBadge,
+            bar: bar, pill: pill, resolved: resolved, geometry: geometry, text: textRenderer
         )
-        diffLayers(
-            entry: entry,
-            laidOut: laidOut,
-            bar: bar,
-            pill: pill,
-            tokens: tokens,
-            scale: scale,
-            redrawAll: redrawAll
-        )
+        diffLayers(entry: entry, laidOut: laidOut, bar: bar, pill: pill, tokens: tokens, scale: scale, redrawAll: redrawAll)
     }
 
     private func diffLayers(
-        entry: PanelEntry,
-        laidOut: [LaidOutPill],
-        bar: BarConfig,
-        pill: PillConfig,
-        tokens: ThemeTokens,
-        scale: Double,
-        redrawAll: Bool
+        entry: PanelEntry, laidOut: [LaidOutPill], bar: BarConfig, pill: PillConfig,
+        tokens: ThemeTokens, scale: Double, redrawAll: Bool
     ) {
         let root = entry.panel.rootLayer
         let newKeys = Set(laidOut.map(\.model.key))
@@ -304,7 +294,9 @@ final class BarRenderer {
                 created.add(Self.appearFade, forKey: "appear")
             }
 
-            applyPillStyle(layer: layer, barStyle: bar.style, item: item, tokens: tokens, appearance: appearance, scale: scale)
+            if isNew || redrawAll {
+                applyPillStyle(layer: layer, barStyle: bar.style, item: item, tokens: tokens, appearance: appearance, scale: scale)
+            }
 
             let targetFrame = item.frame
             let previousSize = layer.bounds.size
@@ -314,18 +306,12 @@ final class BarRenderer {
 
             if isNew || redrawAll || elementsChanged || sizeChanged {
                 let painter = ElementPainter(
-                    text: textRenderer,
-                    icons: iconCache,
-                    appearance: appearance,
-                    fontWeight: bar.fontWeight,
-                    scale: scale,
-                    pillHeight: Double(targetFrame.height),
-                    pillRadius: pill.radius
+                    text: textRenderer, icons: iconCache, appearance: appearance,
+                    fontWeight: bar.fontWeight, scale: scale,
+                    pillHeight: Double(targetFrame.height), pillRadius: pill.radius
                 )
                 let elements = item.elements
-                layer.render = { context in
-                    painter.draw(elements: elements, in: context)
-                }
+                layer.render = { context in painter.draw(elements: elements, in: context) }
                 layer.setNeedsDisplay()
             }
             entry.models[key] = item.model
@@ -335,12 +321,8 @@ final class BarRenderer {
     }
 
     private func applyPillStyle(
-        layer: SlotLayer,
-        barStyle: BarStyle,
-        item: LaidOutPill,
-        tokens: ThemeTokens,
-        appearance: ColorAppearance,
-        scale: Double
+        layer: SlotLayer, barStyle: BarStyle, item: LaidOutPill,
+        tokens: ThemeTokens, appearance: ColorAppearance, scale: Double
     ) {
         if layer.contentsScale != CGFloat(scale) { layer.contentsScale = CGFloat(scale) }
         layer.isOpaque = false
@@ -352,7 +334,7 @@ final class BarRenderer {
             layer.borderWidth = item.border ? 1 / scale : 0
             layer.borderColor = item.border ? makeBarCGColor(tokens.pillBorder.resolve(appearance)) : nil
         case .solid, .none:
-            layer.backgroundColor = makeBarCGColor(.clear)
+            layer.backgroundColor = CGColor.clear
             layer.cornerRadius = 0
             layer.borderWidth = 0
             layer.borderColor = nil

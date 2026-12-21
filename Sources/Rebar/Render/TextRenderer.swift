@@ -59,19 +59,31 @@ final class TextRenderer {
         var color: RGBA
     }
 
+    private struct WidthKey: Hashable {
+        var text: String
+        var font: ResolvedFont
+    }
+
     private static let lineCapacity = 512
     private static let measurementColor = RGBA.black
 
     private var fonts: [ResolvedFont: CTFont] = [:]
     private var lines = RenderLRUCache<LineKey, CTLine>(capacity: TextRenderer.lineCapacity)
+    private var widths = RenderLRUCache<WidthKey, Double>(capacity: TextRenderer.lineCapacity)
 
     init() {}
 
-    /// Typographic width of `text`, in points.
+    /// Typographic width of `text`, in points. Cached independently of colored `CTLine`s.
     func width(_ text: String, font: ResolvedFont) -> Double {
         guard !text.isEmpty else { return 0 }
-        let line = cachedLine(for: text, font: font, color: Self.measurementColor)
-        return CTLineGetTypographicBounds(line, nil, nil, nil)
+        let key = WidthKey(text: text, font: font)
+        if let cached = widths.value(for: key) {
+            return cached
+        }
+        let line = makeLine(for: LineKey(text: text, font: font, color: Self.measurementColor))
+        let measured = CTLineGetTypographicBounds(line, nil, nil, nil)
+        widths.insert(measured, for: key)
+        return measured
     }
 
     /// Draws `text` with its baseline centered vertically on `centerY`.

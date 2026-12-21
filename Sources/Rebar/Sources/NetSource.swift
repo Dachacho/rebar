@@ -3,8 +3,8 @@ import Foundation
 import Network
 
 /// Network reachability from `NWPathMonitor` plus Wi-Fi RSSI from CoreWLAN.
-/// Path changes arrive on a utility queue and are hopped to the main actor;
-/// `refreshRSSI()` is driven by the shared ticker.
+/// Both path updates and CoreWLAN RSSI reads run on a utility queue and hop to the
+/// main actor so `airportd` IPC never blocks UI rendering.
 @MainActor
 final class NetSource {
     private let queue = DispatchQueue(label: "com.rebar.net.path", qos: .utility)
@@ -12,7 +12,9 @@ final class NetSource {
     private var onChange: (@MainActor (NetworkInfo) -> Void)?
     private var isConnected = false
     private var rssi: Int?
+    private var lastPublished: NetworkInfo?
     private var generation = 0
+    private var rssiInFlight = false
 
     init() {}
 
@@ -21,6 +23,8 @@ final class NetSource {
         self.onChange = onChange
         isConnected = false
         rssi = nil
+        lastPublished = nil
+        rssiInFlight = false
         generation &+= 1
         let currentGeneration = generation
 
@@ -35,22 +39,35 @@ final class NetSource {
         monitor.start(queue: queue)
         self.monitor = monitor
 
-        // Publish an initial state right away; the first path update follows.
+        // Publish an initial state right away; the first path update and RSSI read follow.
+        emit()
         refreshRSSI()
     }
 
     func stop() {
         generation &+= 1
+        rssiInFlight = false
         monitor?.cancel()
         monitor = nil
         onChange = nil
+        lastPublished = nil
     }
 
-    /// Reads the Wi-Fi RSSI on the main actor and publishes the current state.
+    /// Reads Wi-Fi RSSI off the main actor and publishes only when `NetworkInfo` changes.
     func refreshRSSI() {
-        let reading = CWWiFiClient.shared().interface()?.rssiValue()
-        rssi = Self.sanitizeRSSI(reading)
-        emit()
+        guard !rssiInFlight else { return }
+        rssiInFlight = true
+        let currentGeneration = generation
+        queue.async { [weak self] in
+            let reading = CWWiFiClient.shared().interface()?.rssiValue()
+            let sanitized = Self.sanitizeRSSI(reading)
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == currentGeneration else { return }
+                self.rssiInFlight = false
+                self.rssi = sanitized
+                self.emit()
+            }
+        }
     }
 
     /// CoreWLAN returns 0 on error or when not associated; some systems report
@@ -64,6 +81,7 @@ final class NetSource {
         guard monitor != nil, generation == self.generation else { return }
         isConnected = connected
         if connected {
+            emit()
             refreshRSSI()
         } else {
             rssi = nil
@@ -72,6 +90,9 @@ final class NetSource {
     }
 
     private func emit() {
-        onChange?(NetworkInfo(isConnected: isConnected, rssi: rssi))
+        let info = NetworkInfo(isConnected: isConnected, rssi: rssi)
+        guard info != lastPublished else { return }
+        lastPublished = info
+        onChange?(info)
     }
 }
