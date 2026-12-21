@@ -5,6 +5,11 @@ import Foundation
 /// Runs the bar until the process terminates (SPEC §8: `rebar` with no arguments).
 @MainActor
 func runBar() -> Never {
+    if Snapshot.request == nil, !SingleInstance.acquire() {
+        // Exit 0 so a login item never treats this as a crash and retries.
+        FileHandle.standardError.write(Data("rebar: a bar is already running (see `rebar doctor`)\n".utf8))
+        exit(0)
+    }
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let delegate = BarAppDelegate()
