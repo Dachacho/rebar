@@ -97,6 +97,7 @@ final class BarRenderer {
         }
 
         for uuid in entries.keys.filter({ !seen.contains($0) }) {
+            hiddenDisplays.remove(uuid)
             if let entry = entries.removeValue(forKey: uuid) {
                 entry.panel.orderOut(nil)
             }
@@ -123,8 +124,10 @@ final class BarRenderer {
         entry.info = display
         entry.sections = sections
         entry.errorBadge = errorBadge
-        // `displays = "main"`: non-main panels stay ordered out and are not redrawn.
+        // Non-main panels (`displays = "main"`) and fullscreen-covered panels stay ordered out
+        // and skip redraws until they become visible again.
         if resolved?.bar.displays == .main, !entry.info.isMain { return }
+        if hiddenDisplays.contains(entry.uuid) { return }
         renderEntry(entry, forceRedraw: false)
     }
 
@@ -136,7 +139,13 @@ final class BarRenderer {
     /// Per-display hiding for fullscreen windows (SPEC §4); other displays stay visible.
     func setHiddenDisplays(_ hidden: Set<String>) {
         guard hidden != hiddenDisplays else { return }
+        let revealed = hiddenDisplays.subtracting(hidden)
         hiddenDisplays = hidden
+        let onlyMain = resolved?.bar.displays == .main
+        for uuid in revealed {
+            guard let entry = entries[uuid], !onlyMain || entry.info.isMain else { continue }
+            renderEntry(entry, forceRedraw: false)
+        }
         applyVisibility()
     }
 
@@ -156,14 +165,16 @@ final class BarRenderer {
         resolved?.bar.height ?? BarConfig().height
     }
 
-    private func applyVisibility() {
+    func applyVisibility() {
         let onlyMain = resolved?.bar.displays == .main
         for entry in entries.values {
-            let shouldShow = !isHidden
-                && !hiddenDisplays.contains(entry.uuid)
-                && (!onlyMain || entry.info.isMain)
-            if shouldShow {
-                if !entry.isOrderedFront {
+            let enabled = !isHidden && (!onlyMain || entry.info.isMain)
+            let covered = hiddenDisplays.contains(entry.uuid)
+            if enabled {
+                let targetAlpha: CGFloat = covered ? 0 : 1
+                if entry.panel.alphaValue != targetAlpha { entry.panel.alphaValue = targetAlpha }
+                if !entry.isOrderedFront || (!covered && !entry.panel.isOnActiveSpace) {
+                    if entry.isOrderedFront { entry.panel.orderOut(nil) }
                     entry.panel.orderFrontRegardless()
                     entry.isOrderedFront = true
                 }

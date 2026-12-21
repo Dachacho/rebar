@@ -8,16 +8,17 @@ struct DisplayFootprint: Sendable, Equatable {
 }
 
 /// One on-screen window, reduced to the metadata the window server exposes without
-/// Screen Recording: owner PID, layer and bounds. Window names are never read.
+/// Screen Recording: owner PID, layer, alpha and bounds. Window names are never read.
 struct WindowFootprint: Sendable, Equatable {
     var ownerPID: Int32
     var layer: Int
     var bounds: CGRect
+    var alpha: Double = 1
 }
 
 /// Pure fullscreen-window detection (SPEC §3 decision 35). A display is covered when an
-/// on-screen layer-0 window owned by another process covers its whole bounds; the native
-/// menu bar, Dock, wallpaper and other overlays sit on higher layers and are ignored.
+/// opaque/visible on-screen layer-0 window owned by another process covers its whole bounds;
+/// the native menu bar, Dock, wallpaper and other overlays sit on other layers and are ignored.
 enum FullscreenDetector {
     /// Window bounds can round sub-pixel by one point; anything smaller is a normal window.
     static let coverageTolerance: CGFloat = 1
@@ -30,9 +31,11 @@ enum FullscreenDetector {
         var covered: Set<String> = []
         for display in displays {
             let target = display.bounds
+            guard target.width > 0, target.height > 0 else { continue }
             let isCovered = windows.contains { window in
                 window.layer == 0
                     && window.ownerPID != ownPID
+                    && window.alpha > 0
                     && window.bounds.width > 0
                     && window.bounds.height > 0
                     && window.bounds.minX <= target.minX + coverageTolerance
@@ -45,25 +48,29 @@ enum FullscreenDetector {
         return covered
     }
 
-    /// Reads on-screen normal-layer windows from the window server. Bounds, layer and
-    /// owner PID are available without Screen Recording (kCGWindowName is never read).
+    /// Reads visible on-screen normal-layer windows from the window server. Bounds, layer,
+    /// alpha and owner PID are available without Screen Recording (kCGWindowName is never read).
     static func onScreenWindows(ownPID: Int32) -> [WindowFootprint] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [NSDictionary] else {
             return []
         }
         var windows: [WindowFootprint] = []
-        windows.reserveCapacity(list.count)
         for info in list {
-            guard let pid = info[kCGWindowOwnerPID as String] as? NSNumber,
-                  let layer = info[kCGWindowLayer as String] as? NSNumber,
-                  let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary)
+            guard let layer = info[kCGWindowLayer] as? NSNumber,
+                  layer.intValue == 0,
+                  let pid = info[kCGWindowOwnerPID] as? NSNumber
             else { continue }
             let ownerPID = pid.int32Value
-            let layerValue = layer.intValue
-            guard ownerPID != ownPID, layerValue == 0 else { continue }
-            windows.append(WindowFootprint(ownerPID: ownerPID, layer: layerValue, bounds: bounds))
+            guard ownerPID != ownPID else { continue }
+            let alpha = (info[kCGWindowAlpha] as? NSNumber)?.doubleValue ?? 1
+            guard alpha > 0 else { continue }
+            guard let boundsDict = info[kCGWindowBounds] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary),
+                  bounds.width > 0,
+                  bounds.height > 0
+            else { continue }
+            windows.append(WindowFootprint(ownerPID: ownerPID, layer: 0, bounds: bounds, alpha: alpha))
         }
         return windows
     }

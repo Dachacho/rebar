@@ -44,9 +44,10 @@ final class Ticker {
         cancelTimer()
         guard running else { return }
         let clamped = min(max(seconds, 0.05), 3600)
+        let effectiveLeeway: DispatchTimeInterval = clamped < 1 ? .milliseconds(20) : leeway
         let source = DispatchSource.makeTimerSource(flags: [], queue: .main)
         let deadline = DispatchTime.now() + .microseconds(Int(clamped * 1_000_000))
-        source.schedule(deadline: deadline, repeating: .never, leeway: leeway)
+        source.schedule(deadline: deadline, repeating: .never, leeway: effectiveLeeway)
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 self?.fire()

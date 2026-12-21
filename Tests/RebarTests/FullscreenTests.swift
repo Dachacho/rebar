@@ -79,4 +79,29 @@ import Testing
         )
         #expect(covered([spanning], displays: [displayA, displayB]) == ["A", "B"])
     }
+
+    @Test func transparentWindowIsIgnored() {
+        let invisible = WindowFootprint(ownerPID: 100, layer: 0, bounds: displayA.bounds, alpha: 0)
+        #expect(covered([invisible]).isEmpty)
+    }
+
+    @Test func negativeLayerIsIgnored() {
+        let desktop = WindowFootprint(ownerPID: 100, layer: -2_147_483_623, bounds: displayA.bounds)
+        #expect(covered([desktop]).isEmpty)
+    }
+
+    @Test func degenerateDisplayBoundsAreNotCovered() {
+        let emptyDisplay = DisplayFootprint(id: "EMPTY", bounds: .zero)
+        let window = WindowFootprint(ownerPID: 100, layer: 0, bounds: CGRect(x: -10, y: -10, width: 100, height: 100))
+        #expect(covered([window], displays: [emptyDisplay]).isEmpty)
+    }
+
+    @Test func justOutsideToleranceIsIgnored() {
+        let shifted = WindowFootprint(
+            ownerPID: 100,
+            layer: 0,
+            bounds: CGRect(x: 0, y: 2, width: 1920, height: 1078)
+        )
+        #expect(covered([shifted]).isEmpty)
+    }
 }

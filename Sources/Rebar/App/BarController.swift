@@ -43,10 +43,11 @@ final class BarController {
     init() {
         let store = ConfigStore()
         let renderer = BarRenderer()
+        let ticker = self.ticker
         self.store = store
         self.provider = SpacemanProvider()
         self.renderer = renderer
-        self.fullscreenMonitor = FullscreenMonitor(renderer: renderer)
+        self.fullscreenMonitor = FullscreenMonitor(renderer: renderer) { [weak ticker] in ticker?.wake() }
         self.mediaSource = MediaSource(sources: store.config.modules.nowPlaying.sources)
     }
 
@@ -56,7 +57,8 @@ final class BarController {
         guard !isStarted else { return }
         isStarted = true
         let snapshot = Snapshot.request
-        if snapshot == nil { PidFile.write() } else { renderer.setHidden(true) }
+        renderer.setHidden(true)
+        if snapshot == nil { PidFile.write() }
         registerObservers()
         store.onChange = { [weak self] in
             self?.renderAll()
@@ -64,7 +66,10 @@ final class BarController {
         }
         displays = renderer.syncDisplays()
         renderAll()
-        fullscreenMonitor.start()
+        if snapshot == nil {
+            fullscreenMonitor.start()
+            renderer.setHidden(false)
+        }
         startSources()
         startProviderStream()
         triggerWorkspaceRefresh()
@@ -319,25 +324,13 @@ final class BarController {
         handler: @escaping @Sendable @MainActor () -> Void
     ) -> any NSObjectProtocol {
         center.addObserver(forName: name, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                handler()
-            }
-        }
-    }
-
-    private func observeDistributed(
-        name: Notification.Name,
-        handler: @escaping @Sendable @MainActor () -> Void
-    ) -> any NSObjectProtocol {
-        DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                handler()
-            }
+            MainActor.assumeIsolated { handler() }
         }
     }
 
     private func registerObservers() {
         let workspaceCenter = NSWorkspace.shared.notificationCenter
+        let distributedCenter = DistributedNotificationCenter.default()
         workspaceObserverTokens.append(observe(center: workspaceCenter, name: NSWorkspace.screensDidSleepNotification) { [weak self] in
             self?.screensDidSleep()
         })
@@ -350,43 +343,37 @@ final class BarController {
         notificationTokens.append(observe(center: NotificationCenter.default, name: NSApplication.didChangeScreenParametersNotification) { [weak self] in
             self?.resyncDisplays()
         })
-        distributedTokens.append(observeDistributed(name: Self.themeNotificationName) { [weak self] in
+        distributedTokens.append(observe(center: distributedCenter, name: Self.themeNotificationName) { [weak self] in
             // Hop one main-queue turn so NSApp's effectiveAppearance reflects the change.
-            Task { @MainActor in
-                self?.renderAll()
-            }
+            Task { @MainActor in self?.renderAll() }
         })
-        distributedTokens.append(observeDistributed(name: Notification.Name(RebarPaths.reloadNotificationName)) { [weak self] in
+        distributedTokens.append(observe(center: distributedCenter, name: Notification.Name(RebarPaths.reloadNotificationName)) { [weak self] in
             self?.store.reload()
         })
     }
 
     private func removeObservers() {
-        let workspaceCenter = NSWorkspace.shared.notificationCenter
-        for token in workspaceObserverTokens {
-            workspaceCenter.removeObserver(token)
-        }
+        workspaceObserverTokens.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         workspaceObserverTokens.removeAll()
-        for token in notificationTokens {
-            NotificationCenter.default.removeObserver(token)
-        }
+        notificationTokens.forEach(NotificationCenter.default.removeObserver)
         notificationTokens.removeAll()
-        let distributedCenter = DistributedNotificationCenter.default()
-        for token in distributedTokens {
-            distributedCenter.removeObserver(token)
-        }
+        distributedTokens.forEach(DistributedNotificationCenter.default().removeObserver)
         distributedTokens.removeAll()
     }
 
     private func screensDidSleep() {
         ticker.stop()
+        fullscreenMonitor.stop()
         renderer.setHidden(true)
     }
 
     private func screensDidWake() {
         guard isStarted else { return }
-        renderer.setHidden(false)
         resyncDisplays()
+        if Snapshot.request == nil {
+            fullscreenMonitor.start()
+            renderer.setHidden(false)
+        }
         ticker.start()
     }
 
