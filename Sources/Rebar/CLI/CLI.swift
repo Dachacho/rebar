@@ -19,8 +19,8 @@ enum CLIOutput {
 
 /// Shared CLI constants (version, budgets, number formatting).
 enum CLIConstants {
-    static let version = "0.1.0"
-    static let versionLine = "rebar \(version)"
+    static var version: String { BuildVersion.display }
+    static var versionLine: String { BuildVersion.line }
     /// Hard limit from SPEC §10 / AGENTS.md.
     static let memoryBudgetMB = 20.0
     static let cpuBudgetPercent = 0.1
@@ -56,14 +56,14 @@ enum CLIUsage {
       rebar doctor                       check config, spaceman, gaps.top, menu bar auto-hide, memory
       rebar service install|uninstall|status
                                          manage the login item (LaunchAgent com.rebar.bar)
-      rebar bench [seconds]              sample memory and CPU of the running bar (default 60)
-      rebar snapshot [--dark|--light] [--out DIR] [--delay S]
+      rebar bench [--spawns] [seconds]   sample memory, CPU and child spawns of the running bar (default 60)
+      rebar snapshot [--dark|--light] [--out DIR] [--delay S] [--notch]
                                          render each display's bar to PNG (default ./snapshots)
       rebar set <id> [text=…] [icon=…] [color=…] [hidden=true|false]
                                          push values into a running bar's custom.<id> module
       rebar get <id>                     print the current values of a custom.<id> module
       rebar --help, -h                   show this help
-      rebar --version, -V                print the version
+      rebar --version, -V                print the git tag (or release version)
 
     BUDGETS
       memory <= 20 MB phys_footprint, idle CPU <= 0.1%

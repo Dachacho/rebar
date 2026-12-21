@@ -183,6 +183,14 @@ final class BarRenderer {
         applyVisibility()
     }
 
+    /// Screen frame of one display, so popup hosts open on the module's own screen.
+    func screenFrame(for display: DisplayInfo) -> CGRect? {
+        entries[display.uuid]?.screen.frame
+    }
+
+    /// Current bar height, for popup placement under the bar.
+    var barHeight: Double { currentBarHeight }
+
     /// Each display's bounds in the window server's global top-left coordinate space.
     var displayFootprints: [DisplayFootprint] {
         entries.values.compactMap { entry in
@@ -285,10 +293,9 @@ final class BarRenderer {
         }
         CATransaction.commit()
 
-        let geometry = BarScreenGeometry(
-            width: barWidth,
-            auxTopLeftMaxX: screen.auxiliaryTopLeftArea.map { Double($0.maxX - screenFrame.minX) },
-            auxTopRightMinX: screen.auxiliaryTopRightArea.map { Double($0.minX - screenFrame.minX) }
+        let geometry = Self.barGeometry(
+            for: screen,
+            simulateNotch: Snapshot.request?.simulateNotch == true
         )
         let laidOut = BarLayout.layoutBar(
             sections: entry.sections, errorBadge: entry.errorBadge,
@@ -397,4 +404,46 @@ final class BarRenderer {
             layer.borderColor = nil
         }
     }
+
+    // MARK: - Snapshot
+
+    struct SnapshotImage {
+        let displayName: String
+        let screen: NSScreen
+        let appearance: ColorAppearance
+        let scale: Double
+        let image: CGImage
+        let blur: Bool // window server draws the blur; snapshots approximate it with a tint
+        let simulatedNotch: Bool
+    }
+
+    /// Renders each display's layer tree into an image without the window server.
+    func snapshotImages() -> [SnapshotImage] {
+        let ordered = entries.values.sorted { $0.info.isMain && !$1.info.isMain }
+        return ordered.compactMap { entry in
+            let root = entry.panel.rootLayer
+            let scale = Double(entry.screen.backingScaleFactor)
+            let width = Int((Double(root.bounds.width) * scale).rounded())
+            let height = Int((Double(root.bounds.height) * scale).rounded())
+            guard width > 0, height > 0,
+                  let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(
+                    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  )
+            else { return nil }
+            context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+            Self.displayTree(root)
+            root.render(in: context)
+            guard let image = context.makeImage() else { return nil }
+            let blur = (resolved?.bar.blur ?? false) && resolved?.bar.style == .solid
+            return SnapshotImage(
+                displayName: entry.info.name, screen: entry.screen, appearance: appearance,
+                scale: scale, image: image, blur: blur,
+                simulatedNotch: Snapshot.request?.simulateNotch == true
+            )
+        }
+    }
+
+    private static func displayTree(_ layer: CALayer) { layer.displayIfNeeded(); layer.sublayers?.forEach(displayTree) }
 }

@@ -9,6 +9,7 @@ struct SnapshotRequest: Sendable {
     let directory: URL
     let appearance: ColorAppearance?
     let delay: TimeInterval
+    let simulateNotch: Bool
 }
 
 @MainActor
@@ -22,6 +23,7 @@ enum Snapshot {
         var directory = URL(fileURLWithPath: "snapshots", isDirectory: true)
         var appearance: ColorAppearance?
         var delay: TimeInterval = 1.5
+        var simulateNotch = false
         var iterator = args.makeIterator()
         while let arg = iterator.next() {
             switch arg {
@@ -35,11 +37,15 @@ enum Snapshot {
                     return CLIUsage.error("--delay needs seconds")
                 }
                 delay = value
+            case "--notch":
+                simulateNotch = true
             default:
                 return CLIUsage.error("unknown snapshot option '\(arg)'")
             }
         }
-        request = SnapshotRequest(directory: directory, appearance: appearance, delay: delay)
+        request = SnapshotRequest(
+            directory: directory, appearance: appearance, delay: delay, simulateNotch: simulateNotch
+        )
         runBar()
     }
 
@@ -106,7 +112,28 @@ enum Snapshot {
             context.fill(barRect)
         }
         context.draw(shot.image, in: barRect)
+        if shot.simulatedNotch {
+            drawSimulatedNotch(in: context, width: Double(width), height: Double(height), barHeight: Double(barHeight))
+        }
         return context.makeImage()
+    }
+
+    /// Paints the notch cut-out over the snapshot so the layout math is visible without a
+    /// notched Mac.
+    private static func drawSimulatedNotch(in context: CGContext, width: Double, height: Double, barHeight: Double) {
+        let notchWidth = min(BarScreenGeometry.simulatedNotchWidth, width)
+        let rect = CGRect(
+            x: (width - notchWidth) / 2,
+            y: height - barHeight + 4,
+            width: notchWidth,
+            height: barHeight + 24
+        )
+        context.saveGState()
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        let radius = 12.0
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        context.fillPath()
+        context.restoreGState()
     }
 
     private static func wallpaper(for screen: NSScreen) -> CGImage? {

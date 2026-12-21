@@ -7,6 +7,11 @@ enum BarProcess {
         var physFootprintBytes: UInt64
         var cpuTimeNanoseconds: UInt64
         var wallTimeNanoseconds: UInt64
+        /// Cumulative CPU time of reaped children, in nanoseconds.
+        var childCPUTimeNanoseconds: UInt64
+        /// Cumulative elapsed time of children in Mach absolute-time ticks; changes when a
+        /// child process has been spawned and exited even if it used almost no CPU.
+        var childElapsedTicks: UInt64
 
         /// 1 MB = 1,000,000 bytes (matches `footprint` and the SPEC §10 budget unit).
         var memoryMB: Double {
@@ -39,11 +44,31 @@ enum BarProcess {
         }
         guard result == 0 else { return nil }
         let ticks = info.ri_user_time &+ info.ri_system_time
+        let childTicks = info.ri_child_user_time &+ info.ri_child_system_time
         return Sample(
             physFootprintBytes: info.ri_phys_footprint,
             cpuTimeNanoseconds: ticksToNanoseconds(ticks),
-            wallTimeNanoseconds: clock_gettime_nsec_np(CLOCK_MONOTONIC)
+            wallTimeNanoseconds: clock_gettime_nsec_np(CLOCK_MONOTONIC),
+            childCPUTimeNanoseconds: ticksToNanoseconds(childTicks),
+            childElapsedTicks: info.ri_child_elapsed_abstime
         )
+    }
+
+    /// Current direct children of `pid` (sampled by the bench; the bar itself spawns none).
+    static func childPIDs(of pid: pid_t) -> Set<pid_t> {
+        var buffer = [pid_t](repeating: 0, count: 256)
+        let count = buffer.withUnsafeMutableBytes { bytes -> Int32 in
+            proc_listchildpids(pid, bytes.baseAddress, Int32(bytes.count))
+        }
+        guard count > 0 else { return [] }
+        let limit = min(Int(count), buffer.count)
+        return Set(buffer.prefix(limit).filter { $0 > 0 })
+    }
+
+    /// True when `proc_pid_rusage` shows any child process activity between two samples.
+    static func childActivity(previous: Sample, current: Sample) -> Bool {
+        current.childCPUTimeNanoseconds != previous.childCPUTimeNanoseconds
+            || current.childElapsedTicks != previous.childElapsedTicks
     }
 
     /// `proc_pid_rusage` reports `ri_user_time` / `ri_system_time` in Mach absolute-time ticks,
@@ -73,6 +98,7 @@ enum BarProcess {
     }()
 
     /// CPU% over the interval between two samples: deltaCPU / deltaWall * 100.
+    /// Called with the first and last samples it gives the whole-window average.
     static func cpuPercent(previous: Sample, current: Sample) -> Double {
         let cpuDelta = current.cpuTimeNanoseconds >= previous.cpuTimeNanoseconds
             ? current.cpuTimeNanoseconds - previous.cpuTimeNanoseconds

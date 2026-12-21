@@ -78,6 +78,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 49 | Rules and privacy implementation (2026-12-21) | `[[rules]]` entries evaluate in order per display on the events their keys already have: power (`battery`/`ac` from IOKit power source), display (`builtin`/`external` from `CGDisplayIsBuiltin`), front app bundle id, and `privacy = true|false`; every key in `when` must match. Later matching rules override earlier `hide`/`show` for the same module. Names validate against built-in modules and `custom.<id>`. Hidden modules are removed before layout (`SectionBuilder`), so remaining pills keep layout order, section alignment, and gaps; a fully hidden group pill disappears. Privacy mode is manual only (decision 43). `rebar privacy on|off|toggle` sends `privacy <action>` over the owner-only `0600` Unix socket `~/Library/Caches/rebar/rebar.sock` (`ok\n<on|off>` / `error\n<message>`, same shape as spaceman's socket), and the right-click menu carries a Privacy mode checkbox. Privacy hides `now_playing`, the `front_app` name (icon stays), workspace app icons, and `[modules.custom.<id>]` with `private = true`; a faint `eye.slash` (`text_faint`) at the start of the right section marks the mode. |
 | 50 | Interaction implementation (2026-12-21) | A transparent non-activating interaction panel covers each bar minus a top 1 pt pass-through strip (verified fallback, SPEC §14.3) and forwards clicks/scroll/hover; the drawing panel ignores mouse events. Workspace chips carry a marker; the active capsule is a separate layer behind pill layers that glides 0.18 s ease-out (0.2, 0, 0, 1), jumping when the row changes. Hover/pressed highlight layers use `pill_bg`/`pill_bg_selected`. `on_click` resolves to `default | none | open <target>` (NSWorkspace, never a shell), with defaults per §14.1; built-in `settings` module (`slider.horizontal.3`, `text_faint`, hover `text`) posts the open-settings notification. Menu reveal detection uses `Window Server` layer >= 20 full-width top-edge windows via `CGWindowListCopyWindowInfo`; that display's content fades 0.15 s (instant under Reduce Motion). |
 | 51 | Popup implementation (2026-12-21) | One `PopupHost` owns a single borderless non-activating `NSPanel` created on open and released on close; anchor and shadow geometry follow §14.5 (`PopupGeometry` centers on the clicked pill, clamps 8 pt inside its screen, 6 pt below the bar). Live data refreshes every 2 s only while open through the shared ticker. Calendar, CPU (load/thermal/top processes via in-process libproc), RAM (host_stats64/swapusage/rusage) and battery (IOPS + AppleSmartBattery) documents are pure `PopupModel` builders; Activity Monitor opens with `NSWorkspace`. Shared ticker duty keeps the open popup fresh; it closes on outside click, Escape, display change, and when its module disappears. |
+| 52 | Ship-ready implementation (2026-12-21) | Notch `avoid` clamps left pills to `auxiliaryTopLeftArea.maxX` and right pills to `auxiliaryTopRightArea.minX`; center moves right of the notch. Overflow truncates `now_playing` text first, then `front_app`, keeping icons; `rebar snapshot --notch` simulates a 200 pt centered notch. `rebar bench` reports average CPU as whole-window `(CPU delta / wall delta)` from `proc_pid_rusage` (with total CPU seconds printed for `ps` comparison), per-second samples only for max, and `--spawns` counts child processes via `proc_listchildpids`/`ri_child_*` deltas (budget 0). `rebar --version` is generated from the git tag by a local build plugin without spawning a process; `Formula/rebar.rb` builds from source with `swift build -c release`. |
 
 ## 4. Architecture
 
@@ -122,7 +123,7 @@ Rules that keep memory low:
 
 - One `NSPanel` per display: borderless, non-activating, `canJoinAllSpaces` + `stationary`, never takes focus. It accepts mouse events through a transparent interaction panel covering the bar minus the top 1 pt; empty bar areas do nothing, right-click opens the native menu (decision 41). Level is just above normal windows, below the auto-hidden native menu bar.
 - A display whose bounds are covered by a fullscreen window (§3 decision 35) orders its panel out and returns it when fullscreen ends; panels on other displays stay visible.
-- Notch-aware: on displays with a notch, the center section moves out of the notch area automatically (option `notch = "avoid" | "ignore"`).
+- Notch-aware: with `notch = "avoid"` on displays with a notch, the left and right sections are clamped to their side of the notch and `center` moves to the right of it; overflow truncates `now_playing` text, then `front_app` (option `notch = "avoid" | "ignore"`).
 
 ## 5. Spaceman adapter
 
@@ -331,6 +332,7 @@ rebar reload              force config reload
 rebar privacy on|off|toggle   toggle privacy mode in the running bar (over ~/Library/Caches/rebar/rebar.sock)
 rebar doctor              checks: spaceman running? socket reachable? gaps.top ≥ bar height?
                           menu bar auto-hide on? config valid? current memory footprint
+rebar --version           print the git tag (or release version fallback)
 rebar service install|uninstall|status    login item via LaunchAgent (~/Library/LaunchAgents/com.rebar.bar.plist)
 rebar bench [seconds]     sample phys_footprint + CPU% of the running bar, print min/avg/max
 rebar snapshot [--dark|--light] [--out DIR]   render the bar to PNG without screen capture
@@ -356,9 +358,9 @@ rebar get <id>            print the current values of a custom.<id> module
 |---|---|---|
 | Memory (phys_footprint) | **≤ 20 MB** steady, all modules, 2 displays | `rebar bench 600`, cross-checked with `footprint rebar` / `vmmap --summary` |
 | Memory growth | < 0.5 MB over 1 h of active use | bench while cycling workspaces + music changes |
-| Idle CPU | ≤ 0.1% avg | `rebar bench`, Activity Monitor energy column |
+| Idle CPU | ≤ 0.1% avg | `rebar bench 60` (whole-window CPU delta ÷ wall delta, from `proc_pid_rusage`, cross-checked with `ps` cputime), Activity Monitor energy column |
 | Spaceman switch → bar update | ≤ 50 ms (file/socket signal), ≤ 1 s worst case (poll) | timestamped log in debug builds |
-| Process spawns | **0** in steady state | `sudo eslogger exec` / `execsnoop` filter on rebar's pid |
+| Process spawns | **0** in steady state | `rebar bench --spawns 60`, `sudo eslogger exec` / `execsnoop` filter on rebar's pid |
 | Cold start | < 150 ms to first frame | os_signpost |
 
 A build that goes over a budget is a bug, not a trade-off.

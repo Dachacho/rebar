@@ -28,6 +28,27 @@ struct BarScreenGeometry: Equatable, Sendable {
     var width: Double
     var auxTopLeftMaxX: Double?   // auxiliaryTopLeftArea.maxX - screen.frame.minX (notched screens)
     var auxTopRightMinX: Double?  // auxiliaryTopRightArea.minX - screen.frame.minX (notched screens)
+
+    /// Width of the centered notch used by `rebar snapshot --notch`.
+    static let simulatedNotchWidth: Double = 200
+
+    /// Simulates a centered notch on a screen of `width` points.
+    static func simulatedNotch(width: Double) -> BarScreenGeometry {
+        let half = min(simulatedNotchWidth, width) / 2
+        return BarScreenGeometry(
+            width: width,
+            auxTopLeftMaxX: width / 2 - half,
+            auxTopRightMinX: width / 2 + half
+        )
+    }
+
+    /// The notch span `(left, right)` when avoiding it and the display actually has one.
+    func notchBounds(avoid: Bool) -> (left: Double, right: Double)? {
+        guard avoid, let left = auxTopLeftMaxX, let right = auxTopRightMinX, right > left else {
+            return nil
+        }
+        return (left, right)
+    }
 }
 
 // MARK: - Layout math
@@ -116,6 +137,8 @@ enum BarLayout {
     }
 
     /// Lays out the whole bar: left, center (notch-aware), right, and the error badge.
+    /// Overflow shortens `now_playing`, then `front_app` text before clamping sections
+    /// to their side of a notch.
     @MainActor
     static func layoutBar(
         sections: BarSections,
@@ -126,18 +149,27 @@ enum BarLayout {
         geometry: BarScreenGeometry,
         text: TextRenderer
     ) -> [LaidOutPill] {
-        let leftModels = sections.left.filter { !$0.elements.isEmpty }
-        let centerModels = sections.center.filter { !$0.elements.isEmpty }
-        let rightModels = sections.right.filter { !$0.elements.isEmpty }
         let badgeModel = errorBadge.map { errorBadgeModel(text: $0, resolved: resolved) }
+        let fitted = OverflowLayout.resolve(
+            sections: sections, badgeModel: badgeModel, bar: bar, pill: pill,
+            geometry: geometry, text: text
+        )
+        let leftModels = fitted.left.filter { !$0.elements.isEmpty }
+        let centerModels = fitted.center.filter { !$0.elements.isEmpty }
+        let rightModels = fitted.right.filter { !$0.elements.isEmpty }
 
         let barWidth = geometry.width
         let padding = bar.padding
         let gap = bar.gap
         let pillHeight = pill.height
         let pillY = (bar.height - pillHeight) / 2
+        let notch = geometry.notchBounds(avoid: bar.notch == .avoid)
+        let leftLimit = notch?.left ?? (barWidth - padding)
+        let rightMin = notch?.right ?? padding
 
-        let leftPlacements = placeLeft(leftModels, startingAt: padding, gap: gap, pill: pill, text: text)
+        let leftPlacements = placeLeft(
+            leftModels, startingAt: padding, limit: leftLimit, gap: gap, pill: pill, text: text
+        )
         let leftEnd = leftPlacements.last.map { $0.x + $0.width } ?? padding
 
         var rightLimit = barWidth - padding
@@ -149,7 +181,9 @@ enum BarLayout {
             rightLimit = badgeX - gap
         }
 
-        let rightPlacements = placeRight(rightModels, endingAt: rightLimit, gap: gap, pill: pill, text: text)
+        let rightPlacements = placeRight(
+            rightModels, endingAt: rightLimit, minimumX: rightMin, gap: gap, pill: pill, text: text
+        )
         let rightBoundary = rightPlacements.first?.x ?? rightLimit
 
         let centerPlacements = placeCenter(
@@ -210,13 +244,14 @@ enum BarLayout {
     }
 
     @MainActor
-    private static func placeLeft(_ models: [PillModel], startingAt start: Double, gap: Double,
-                                  pill: PillConfig, text: TextRenderer) -> [Placement] {
+    private static func placeLeft(_ models: [PillModel], startingAt start: Double, limit: Double,
+                                  gap: Double, pill: PillConfig, text: TextRenderer) -> [Placement] {
         var cursor = start
         var placements: [Placement] = []
-        for (index, model) in models.enumerated() {
-            if index > 0 { cursor += gap }
+        for model in models {
+            if !placements.isEmpty { cursor += gap }
             let width = pillWidth(model, pill: pill, text: text)
+            if cursor + width > limit + 0.001 { break }
             placements.append(Placement(model: model, x: cursor, width: width))
             cursor += width
         }
@@ -224,14 +259,16 @@ enum BarLayout {
     }
 
     @MainActor
-    private static func placeRight(_ models: [PillModel], endingAt end: Double, gap: Double,
-                                   pill: PillConfig, text: TextRenderer) -> [Placement] {
+    private static func placeRight(_ models: [PillModel], endingAt end: Double, minimumX: Double,
+                                   gap: Double, pill: PillConfig, text: TextRenderer) -> [Placement] {
         let widths = models.map { pillWidth($0, pill: pill, text: text) }
         let total = widths.reduce(0, +) + gap * Double(max(0, models.count - 1))
         var cursor = end - total
         var placements: [Placement] = []
         for (model, width) in zip(models, widths) {
-            placements.append(Placement(model: model, x: cursor, width: width))
+            if cursor >= minimumX - 0.001 {
+                placements.append(Placement(model: model, x: cursor, width: width))
+            }
             cursor += width + gap
         }
         return placements
@@ -250,14 +287,10 @@ enum BarLayout {
         let maximumX = bounds.rightBoundary - rightGap - total
 
         let x: Double
-        if bounds.notch == .avoid,
-           let notchLeft = bounds.geometry.auxTopLeftMaxX,
-           let notchRight = bounds.geometry.auxTopRightMinX,
-           notchRight > notchLeft,
-           preferredX < notchRight,
-           preferredX + total > notchLeft {
-            // Center in the region to the right of the notch, clamped to the right section.
-            let regionStart = notchRight
+        if let notch = bounds.geometry.notchBounds(avoid: bounds.notch == .avoid) {
+            // With `notch = "avoid"`, center lives to the right of the notch, between the
+            // notch edge and the right section.
+            let regionStart = notch.right
             let regionEnd = bounds.rightBoundary - rightGap
             let upper = regionEnd - total
             if upper < regionStart {
@@ -279,117 +312,5 @@ enum BarLayout {
             cursor += width + bounds.gap
         }
         return placements
-    }
-}
-
-// MARK: - Element painting
-
-private func makeSlotCGColor(_ color: RGBA) -> CGColor {
-    CGColor(srgbRed: CGFloat(color.r), green: CGFloat(color.g), blue: CGFloat(color.b), alpha: CGFloat(color.a))
-}
-
-/// Draws laid-out pill elements in pill-layer coordinates (origin bottom-left, y up).
-@MainActor
-struct ElementPainter {
-    let text: TextRenderer
-    let icons: IconCache
-    let appearance: ColorAppearance
-    let fontWeight: FontWeight
-    let scale: Double
-    let pillHeight: Double
-    let pillRadius: Double
-
-    func draw(elements: [LaidOutElement], in context: CGContext) {
-        drawBackgrounds(elements, in: context)
-        drawContent(elements, in: context)
-    }
-
-    private func drawBackgrounds(_ elements: [LaidOutElement], in context: CGContext) {
-        for item in elements {
-            if let background = item.element.background {
-                let rect = CGRect(x: item.x, y: 0, width: item.width, height: pillHeight)
-                fillRounded(rect, radius: item.element.cornerRadius ?? pillRadius, color: background, in: context)
-            }
-            if case .chip(_, background: let background, cornerRadius: let cornerRadius, paddingX: _) = item.element.content {
-                let rect = CGRect(x: item.contentX, y: 0, width: item.contentWidth, height: pillHeight)
-                if let background { fillRounded(rect, radius: cornerRadius, color: background, in: context) }
-                if let rim = item.element.rim { strokeRounded(rect, radius: cornerRadius, color: rim, in: context) }
-                drawBackgrounds(item.children, in: context)
-            }
-        }
-    }
-
-    private func drawContent(_ elements: [LaidOutElement], in context: CGContext) {
-        let centerY = pillHeight / 2
-        for item in elements {
-            switch item.element.content {
-            case .text(let string, font: let font, color: let color):
-                text.draw(string, font: font, color: color.resolve(appearance), x: item.contentX, centerY: centerY, scale: scale, in: context)
-            case .glyph(let string, font: let font, color: let color):
-                text.draw(string, font: font, color: color.resolve(appearance), x: item.contentX, centerY: centerY, scale: scale, in: context)
-            case .symbol(let name, size: let size, color: let color):
-                if let image = icons.symbol(
-                    name,
-                    size: size,
-                    weight: item.element.weight ?? fontWeight,
-                    color: color.resolve(appearance),
-                    scale: scale
-                ) {
-                    drawImage(image, x: item.contentX, size: size, centerY: centerY, in: context)
-                }
-            case .appIcon(pid: let pid, size: let size):
-                let pixels = size * scale
-                guard pixels.isFinite, pixels > 0 else { break }
-                let pixelSize = max(1, Int(pixels.rounded(.up)))
-                if let image = icons.appIcon(pid: pid, pixelSize: pixelSize) {
-                    drawImage(image, x: item.contentX, size: size, centerY: centerY, in: context)
-                }
-            case .dot(size: let size, color: let color):
-                context.setFillColor(makeSlotCGColor(color.resolve(appearance)))
-                let rect = CGRect(x: item.contentX, y: centerY - size / 2, width: size, height: size)
-                context.fillEllipse(in: rect)
-            case .space:
-                break
-            case .chip:
-                drawContent(item.children, in: context)
-            }
-        }
-    }
-
-    private func fillRounded(_ rect: CGRect, radius: Double, color: ColorPair, in context: CGContext) {
-        guard rect.width > 0, rect.height > 0 else { return }
-        context.setFillColor(makeSlotCGColor(color.resolve(appearance)))
-        let clamped = max(0, min(radius, min(rect.width, rect.height) / 2))
-        if clamped <= 0 {
-            context.fill(rect)
-            return
-        }
-        let path = CGPath(roundedRect: rect, cornerWidth: clamped, cornerHeight: clamped, transform: nil)
-        context.addPath(path)
-        context.fillPath()
-    }
-
-    /// One-physical-pixel ring inside `rect` (Anomaly's 0.5 pt rim on Retina).
-    private func strokeRounded(_ rect: CGRect, radius: Double, color: ColorPair, in context: CGContext) {
-        let resolved = color.resolve(appearance)
-        guard rect.width > 0, rect.height > 0, resolved.a > 0 else { return }
-        let width = 1 / max(scale, 1)
-        let inset = rect.insetBy(dx: width / 2, dy: width / 2)
-        let clamped = max(0, min(radius - width / 2, min(inset.width, inset.height) / 2))
-        context.setStrokeColor(makeSlotCGColor(resolved))
-        context.setLineWidth(width)
-        context.addPath(CGPath(roundedRect: inset, cornerWidth: clamped, cornerHeight: clamped, transform: nil))
-        context.strokePath()
-    }
-
-    private func drawImage(_ image: CGImage, x: Double, size: Double, centerY: Double, in context: CGContext) {
-        guard size > 0 else { return }
-        let s = max(scale, 1)
-        let alignedX = (x * s).rounded() / s
-        let alignedY = ((centerY - size / 2) * s).rounded() / s
-        context.saveGState()
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: alignedX, y: alignedY, width: size, height: size))
-        context.restoreGState()
     }
 }

@@ -10,7 +10,13 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Rebar",
-            path: "Sources/Rebar"
+            path: "Sources/Rebar",
+            plugins: [.plugin(name: "GenerateVersion")]
+        ),
+        .plugin(
+            name: "GenerateVersion",
+            capability: .buildTool(),
+            path: "Plugins/GenerateVersion"
         ),
         .testTarget(
             name: "RebarTests",
