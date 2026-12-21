@@ -21,7 +21,12 @@ final class SettingsConfigModel {
     private let watchingEnabled: Bool
     private var writeWorkItem: DispatchWorkItem?
     private var watcher: ConfigFileWatcher?
+    /// The text the model last saved (nothing to write while `source` equals it).
     private var lastWrittenSource: String?
+    /// Exactly what is on disk as far as the model knows: last read or written
+    /// (`nil` = no file). Writes are refused when the file no longer matches it, so a
+    /// hand edit made while the window is open is never overwritten.
+    private var diskBaseline: String?
 
     init(path: URL = RebarPaths.configURL, writeDelay: TimeInterval = 0.15, watchingEnabled: Bool = true) {
         self.path = path
@@ -29,6 +34,14 @@ final class SettingsConfigModel {
         self.watchingEnabled = watchingEnabled
         loadInitial()
         lastWrittenSource = source
+    }
+
+    private enum DiskRead: Equatable { case missing, text(String), unreadable }
+
+    private func readDisk() -> DiskRead {
+        guard FileManager.default.fileExists(atPath: path.path) else { return .missing }
+        guard let text = try? String(contentsOf: path, encoding: .utf8) else { return .unreadable }
+        return .text(text)
     }
 
     var isEditingEnabled: Bool { error == nil }
@@ -56,18 +69,27 @@ final class SettingsConfigModel {
     // MARK: - Loading
 
     private func loadInitial() {
-        guard FileManager.default.fileExists(atPath: path.path) else {
-            source = "version = 1\n"
+        switch readDisk() {
+        case .missing:
+            diskBaseline = nil
+            apply("version = 1\n")
+        case .text(let text):
+            diskBaseline = text
+            apply(text)
+        case .unreadable:
+            diskBaseline = nil
+            source = ""
             config = Config()
             resolved = config.resolve()
-            error = nil
-            rules = []
-            root = try? TOMLParser.parse(source)
-            return
+            root = nil
+            error = ConfigError(kind: .io, message: "cannot read config", path: path.path)
         }
+    }
+
+    /// Decodes `text` into the model; an invalid file disables editing (banner).
+    private func apply(_ text: String) {
+        source = text
         do {
-            let text = try String(contentsOf: path, encoding: .utf8)
-            source = text
             let decoded = try ConfigLoader.decode(text, path: path.path)
             let root = try TOMLParser.parse(text)
             config = decoded
@@ -76,50 +98,35 @@ final class SettingsConfigModel {
             self.root = root
             error = nil
         } catch let configError as ConfigError {
-            source = (try? String(contentsOf: path, encoding: .utf8)) ?? ""
-            config = Config()
-            resolved = config.resolve()
             root = nil
             error = configError
             Log.settings.error("invalid config in settings: \(configError.description, privacy: .public)")
         } catch {
-            source = (try? String(contentsOf: path, encoding: .utf8)) ?? ""
-            config = Config()
-            resolved = config.resolve()
             root = nil
             self.error = ConfigError(kind: .io, message: error.localizedDescription, path: path.path)
         }
     }
 
-    /// Watcher callback: pick up hand edits made while the window is open.
+    /// Watcher callback: pick up hand edits made while the window is open. A hand edit
+    /// always wins: a pending (not yet written) settings change is dropped, never written
+    /// over it.
     func reloadFromDisk() {
-        if writeWorkItem != nil { flush() }
-        let onDisk: String
-        if FileManager.default.fileExists(atPath: path.path) {
-            guard let text = try? String(contentsOf: path, encoding: .utf8) else { return }
-            onDisk = text
-        } else {
-            onDisk = "version = 1\n"
+        let onDisk: String?
+        switch readDisk() {
+        case .unreadable: return
+        case .missing: onDisk = nil
+        case .text(let text): onDisk = text
         }
-        guard onDisk != source else { return }
-        source = onDisk
-        lastWrittenSource = onDisk
-        do {
-            let decoded = try ConfigLoader.decode(onDisk, path: path.path)
-            let root = try TOMLParser.parse(onDisk)
-            config = decoded
-            resolved = decoded.resolve()
-            rules = ConfigRules.parse(root)
-            self.root = root
-            error = nil
-        } catch let configError as ConfigError {
-            error = configError
-            root = nil
-            Log.settings.error("hand-edited config invalid: \(configError.description, privacy: .public)")
-        } catch {
-            root = nil
-            self.error = ConfigError(kind: .io, message: error.localizedDescription, path: path.path)
+        guard onDisk != diskBaseline else { return } // our own write, or no change
+        if writeWorkItem != nil {
+            Log.settings.info("config changed on disk; dropping the pending settings change")
         }
+        writeWorkItem?.cancel()
+        writeWorkItem = nil
+        diskBaseline = onDisk
+        let text = onDisk ?? "version = 1\n"
+        lastWrittenSource = text
+        apply(text)
         onChange?()
     }
 
@@ -167,9 +174,23 @@ final class SettingsConfigModel {
         writeWorkItem?.cancel()
         writeWorkItem = nil
         guard source != lastWrittenSource else { return }
+        // Compare-and-swap: never write over a file that changed since we last saw it.
+        let current: String?
+        switch readDisk() {
+        case .unreadable:
+            Log.settings.error("settings write skipped: config is unreadable")
+            return
+        case .missing: current = nil
+        case .text(let text): current = text
+        }
+        guard current == diskBaseline else {
+            reloadFromDisk()
+            return
+        }
         do {
             try ConfigFileWriter.write(source, to: path)
             lastWrittenSource = source
+            diskBaseline = source
         } catch {
             Log.settings.error("settings write failed: \(String(describing: error), privacy: .public)")
         }

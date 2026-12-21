@@ -175,3 +175,56 @@ private func writeConfig(_ text: String, to url: URL) throws {
     #expect(model.source.contains("# layout comment"))
     #expect(ConfigRules.parse(try TOMLParser.parse(model.source)).isEmpty)
 }
+
+// Regression: a hand edit made while the settings window is open must never be
+// overwritten by a pending or later settings write (compare-and-swap on disk).
+@MainActor
+@Test func settingsModelNeverOverwritesHandEditOnFlush() throws {
+    let dir = try makeModelDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appending(path: "config.toml")
+    try writeConfig("version = 1\n[bar]\nheight = 28\n", to: url)
+    let model = SettingsConfigModel(path: url, writeDelay: 10, watchingEnabled: false)
+    model.setSchema(["bar", "height"], value: .double(30)) // pending, not written yet
+
+    let handEdit = "version = 1\n# mine\n[bar]\nheight = 40\n"
+    try writeConfig(handEdit, to: url) // saved in an editor before the watcher fired
+    model.flush()
+
+    #expect(try String(contentsOf: url, encoding: .utf8) == handEdit)
+    #expect(model.config.bar.height == 40)
+    #expect(model.source == handEdit)
+}
+
+@MainActor
+@Test func settingsModelHandEditWinsOverPendingChangeOnReload() throws {
+    let dir = try makeModelDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appending(path: "config.toml")
+    try writeConfig("version = 1\n[bar]\nheight = 28\n", to: url)
+    let model = SettingsConfigModel(path: url, writeDelay: 10, watchingEnabled: false)
+    model.setBool(["bar", "blur"], value: false) // pending
+
+    let handEdit = "version = 1\n[bar]\nheight = 36 # hand\n"
+    try writeConfig(handEdit, to: url)
+    model.reloadFromDisk() // what the file watcher calls
+    model.stop()           // closing the window must not write the dropped change
+
+    #expect(try String(contentsOf: url, encoding: .utf8) == handEdit)
+    #expect(model.config.bar.height == 36)
+}
+
+@MainActor
+@Test func settingsModelWritesAfterOwnWriteWithoutConflict() throws {
+    let dir = try makeModelDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appending(path: "config.toml")
+    try writeConfig("version = 1\n[bar]\nheight = 28\n", to: url)
+    let model = SettingsConfigModel(path: url, writeDelay: 10, watchingEnabled: false)
+    model.setSchema(["bar", "height"], value: .double(30))
+    model.flush()
+    model.reloadFromDisk() // the watcher seeing our own write is a no-op
+    model.setSchema(["bar", "height"], value: .double(32))
+    model.flush()
+    #expect(try ConfigLoader.load(path: url).bar.height == 32)
+}
