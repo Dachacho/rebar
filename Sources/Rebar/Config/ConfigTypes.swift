@@ -93,7 +93,7 @@ struct LayoutConfig: Sendable, Equatable {
     ]
     var center: [LayoutSlot] = []
     var right: [LayoutSlot] = [
-        .module("front_app"), .module("cpu"), .module("ram"), .module("battery"), .module("clock"),
+        .module("front_app"), .module("cpu"), .module("ram"), .module("wifi"), .module("battery"), .module("clock"),
     ]
 }
 

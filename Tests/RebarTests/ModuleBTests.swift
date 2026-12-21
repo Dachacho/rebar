@@ -319,6 +319,18 @@ func wifiUsesGlyphAndCustomIcon() {
     #expect(moduleBSymbol(WifiModule.render(customCtx).first)?.name == "antenna.radiowaves.left.and.right")
 }
 
+@Test @MainActor
+func wifiRendersThroughModuleEngineWithDefaultConfig() {
+    var state = BarState()
+    state.network = NetworkInfo(isConnected: true, rssi: -50)
+    let ctx = moduleBContext(state: state)
+    let elements = ModuleEngine.render(name: "wifi", context: ctx)
+    #expect(elements.count == 1)
+    let symbol = moduleBSymbol(elements.first)
+    #expect(symbol?.name == "wifi")
+    #expect(symbol?.color == ctx.tokens.textMuted)
+}
+
 // MARK: - Common behavior
 
 @Test @MainActor

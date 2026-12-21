@@ -52,7 +52,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 22 | Shared ticker | One adaptive `DispatchSourceTimer`: handlers do due work and return seconds until their next duty; the timer arms for the nearest deadline (default 10 s CPU/RAM sample, 30 s RSSI, 30 s workspace safety poll, minute-aligned clock). This replaced a fixed 1 s tick to stay inside the idle-CPU budget. |
 | 23 | Theme presets | Built-in preset style overrides (carbonfox: font, bold, radius 5, `solid`) fold into `[bar]`/`[pill]` only where the user's value still equals the built-in default. |
 | 24 | Mouse | `click`/`scroll` keys are parsed and validated, but mouse handling is deferred past the MVP: panels ignore mouse events. |
-| 25 | Clean default (2026-12-21) | The first default (transparent bar, a grey box per module, 36 pt, bright accent block) read as stickers. Default is now `style = "solid"`: one 26 pt bar on `bg-base` at 92% with a hairline (`pill_border`), 12 pt regular text, secondary modules (`battery`, `cpu`, `ram`, `wifi`, `now_playing`) in `text_muted`, inactive workspaces in `text_faint`, the active workspace as a `pill_bg_hover` capsule with `accent_text`. Wi-Fi, CPU/RAM and the separator are off the default layout. Total top loss: 26 + 8 = 34 pt vs 33 pt for the native menu bar. |
+| 25 | Clean default (2026-12-21) | The first default (transparent bar, a grey box per module, 36 pt, bright accent block) read as stickers. Default is now `style = "solid"`: one 26 pt bar on `bg-base` at 92% with a hairline (`pill_border`), 12 pt regular text, secondary modules (`battery`, `cpu`, `ram`, `wifi`, `now_playing`) in `text_muted`, inactive workspaces in `text_faint`, the active workspace as a `pill_bg_hover` capsule with `accent_text`. Layout membership updated by decisions 33 and 34: CPU/RAM and Wi-Fi are in the default right side; the separator stays off by default. Total top loss: 26 + 8 = 34 pt vs 33 pt for the native menu bar. |
 | 26 | Seeing the bar | `rebar snapshot [--dark\|--light]` renders the live bar off-screen to PNG (no Screen Recording grant). Every visual change is checked with it in both appearances. |
 | 27 | Height (2026-12-21) | 22 pt bar, 16 pt capsule, text stays 12 pt (20 pt forces 11 pt text, 24+ adds only empty space). spaceman `gaps.top = 26` (bar + 4, half the 8 pt window gap): 26 pt lost at the top vs 33 pt for the stock menu bar + gap. `doctor` warns only when `top` < bar height. |
 | 28 | Monochrome default (2026-12-21) | Color only where it carries meaning: app icons show only inside the active workspace capsule (`app_icons = "active"`), the front app is text only, the clock is a muted date + bright time. Text is centered on cap height (optical center) so digits line up with icons. |
@@ -61,6 +61,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 31 | Anomaly design (2026-12-21) | Applies `docs/research/anomaly-design.md` phases 0–2. Default `theme = "opencode"` as a full preset: 28 pt bar (Anomaly compact row), 22 pt capsule radius 6, padding/gap 16, SF Pro 13 regular everywhere (no bold front app, decision 32), 16 pt icons, blur under a 92% `bg-base` bar with a 1 px hairline. Colours: OpenCode v2 neutrals + `anomaly-rune-ui` steel-blue accent and status inks; faint `#9a9a9a`/`#666666`. Active workspace = `pill_bg_selected` (layer-03) + 1 px `pill_rim` + accent ink (neutral selection, accent never a block). `pill_bg_hover` renamed `pill_bg_selected` (old key still accepted). `system` keeps menu bar geometry (22/18, faint 55%); `carbonfox` is always dark with legible muted text. Workspace spacing per decision 33; icons follow `icon_size`; date and time read as one unit; low battery and offline Wi-Fi colour icon + text with warning ink; paused music steps down to faint; the error badge is a neutral capsule with a danger icon and ink; new pills fade in over 0.15 s; borders are one physical pixel; named fonts honour `medium` and tabular digits. A contrast test holds every built-in text role ≥ 4.5:1. spaceman `gaps.top = 32`. |
 | 32 | One weight (2026-12-21) | Live look: the semibold front app and medium text read as bold. Every module uses `bar.font_weight` (regular); hierarchy comes from tone (text / muted / faint), not weight. Set `font_weight` per module to emphasize. |
 | 33 | Even spacing (2026-12-21) | Measured from snapshots: module gap 16, inside a module 4 (icon–text, date–time). Workspaces: one 12 pt gap between digits and between the active capsule edge and its neighbours; only the active capsule is padded (6 pt). `cpu` and `ram` are back in the default right side. spaceman `gaps.top = 32`. |
+| 34 | Wi-Fi in default layout (2026-12-21) | Wi-Fi is in the default right side between `ram` and `battery` (macOS order: signal/battery/clock at the far right). Out of the box the default layout is `left = ["workspaces", "now_playing"]`, `center = []`, `right = ["front_app", "cpu", "ram", "wifi", "battery", "clock"]`, so `wifi` renders without a config file. |
 
 ## 4. Architecture
 
@@ -160,11 +161,11 @@ padding_x = 0
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.
-# Also available: "wifi", "separator", "spacer"; a nested array shares one pill, e.g. ["cpu", "ram"].
+# Also available: "separator", "spacer"; a nested array shares one pill, e.g. ["cpu", "ram"].
 [layout]
 left   = ["workspaces", "now_playing"]
 center = []
-right  = ["front_app", "cpu", "ram", "battery", "clock"]
+right  = ["front_app", "cpu", "ram", "wifi", "battery", "clock"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all

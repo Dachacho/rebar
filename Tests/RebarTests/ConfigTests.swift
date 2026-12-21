@@ -29,11 +29,11 @@ padding_x = 0
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.
-# Also available: "wifi", "separator", "spacer"; a nested array shares one pill, e.g. ["cpu", "ram"].
+# Also available: "separator", "spacer"; a nested array shares one pill, e.g. ["cpu", "ram"].
 [layout]
 left   = ["workspaces", "now_playing"]
 center = []
-right  = ["front_app", "cpu", "ram", "battery", "clock"]
+right  = ["front_app", "cpu", "ram", "wifi", "battery", "clock"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
@@ -101,7 +101,7 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     #expect(config.appearance == .auto)
     #expect(config.layout.left == [.module("workspaces"), .module("now_playing")])
     #expect(config.layout.center.isEmpty)
-    #expect(config.layout.right == [.module("front_app"), .module("cpu"), .module("ram"), .module("battery"), .module("clock")])
+    #expect(config.layout.right == [.module("front_app"), .module("cpu"), .module("ram"), .module("wifi"), .module("battery"), .module("clock")])
     #expect(config.modules.workspaces == WorkspacesConfig())
     #expect(config.modules.frontApp == FrontAppConfig())
     #expect(config.modules.nowPlaying.sources == ["spotify", "music"])
@@ -119,6 +119,15 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     #expect(config.modules.wifi.show == .icon)
     #expect(config.modules.separator.glyph == "│")
     #expect(config.themes.isEmpty)
+}
+
+@Test func defaultLayoutIncludesWifi() throws {
+    let config = Config()
+    let expected: [LayoutSlot] = [.module("front_app"), .module("cpu"), .module("ram"), .module("wifi"), .module("battery"), .module("clock")]
+    #expect(config.layout.right == expected)
+    let serialized = ConfigSerializer.toTOML(config)
+    #expect(serialized.contains("right = [\"front_app\", \"cpu\", \"ram\", \"wifi\", \"battery\", \"clock\"]"))
+    #expect(try ConfigLoader.decode(serialized).layout == config.layout)
 }
 
 @Test func configLoaderMergesPartialSectionsAndDecodesEnums() throws {
