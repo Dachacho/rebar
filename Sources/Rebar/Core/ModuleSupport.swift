@@ -65,6 +65,23 @@ enum ModuleSupport {
         RenderElement(.text(string, font: style.font, color: color ?? style.textColor))
     }
 
+    /// A labelled number ("CPU 8%"): the label steps back to `text_faint` so the value leads,
+    /// like the clock's date and time. One run when `color` is set or there is no label.
+    static func reading(
+        _ format: String, value: String, style: ResolvedModuleStyle, common: CommonModuleConfig, ctx: ModuleContext
+    ) -> [RenderElement] {
+        let whole = [text(fill(format, ["value": value]), style: style)]
+        guard common.color == nil, let slot = format.range(of: "{value}") else { return whole }
+        let label = format[..<slot.lowerBound]
+        guard label.last == " " else { return whole }
+        let name = label.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return whole }
+        return [
+            text(name, style: style, color: ctx.tokens.textFaint),
+            text(fill(String(format[slot.lowerBound...]), ["value": value]), style: style, color: ctx.tokens.text),
+        ]
+    }
+
     static func truncate(_ text: String, maxChars: Int) -> String {
         guard maxChars > 0 else { return text }
         guard text.count > maxChars else { return text }

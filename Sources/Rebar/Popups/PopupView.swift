@@ -23,7 +23,7 @@ final class PopupPanel: NSPanel {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) - 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         hidesOnDeactivate = false
-        hasShadow = false
+        hasShadow = true // the window server follows the rounded alpha; a layer shadow would be clipped
         isOpaque = false
         backgroundColor = .clear
         ignoresMouseEvents = false
@@ -47,6 +47,24 @@ final class PopupPanel: NSPanel {
     }
 
     var onCancel: (() -> Void)?
+
+    /// One-shot 0.15 s fade + 4 pt drop of the whole window, so its shadow moves with it.
+    func present(at target: CGRect, reduceMotion: Bool) {
+        if reduceMotion {
+            setFrame(target, display: true)
+            orderFrontRegardless()
+            return
+        }
+        alphaValue = 0
+        setFrame(target.offsetBy(dx: 0, dy: PopupMetrics.dropDistance), display: true)
+        orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = PopupMetrics.openDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().alphaValue = 1
+            animator().setFrame(target, display: true)
+        }
+    }
 }
 
 /// Popup body view: draws the layout with Core Animation and routes clicks to popup actions.
@@ -57,17 +75,25 @@ final class PopupContentView: NSView {
 
     private let textRenderer: TextRenderer
     private let contentLayer = SlotLayer()
+    private let backdrop = NSVisualEffectView()
+    private let canvas = NSView()
 
     init(frame: CGRect, textRenderer: TextRenderer) {
         self.textRenderer = textRenderer
         super.init(frame: frame)
-        wantsLayer = true
-        layer?.masksToBounds = false
+        backdrop.material = .popover
+        backdrop.blendingMode = .behindWindow
+        backdrop.state = .active
+        backdrop.maskImage = Self.roundedMask(radius: PopupMetrics.cornerRadius)
+        canvas.wantsLayer = true
+        for view in [backdrop, canvas] {
+            view.frame = bounds
+            view.autoresizingMask = [.width, .height]
+            addSubview(view)
+        }
         contentLayer.frame = bounds
-        contentLayer.masksToBounds = true
-        contentLayer.cornerRadius = PopupMetrics.cornerRadius
         contentLayer.isOpaque = false
-        layer?.addSublayer(contentLayer)
+        canvas.layer?.addSublayer(contentLayer)
     }
 
     @available(*, unavailable)
@@ -97,61 +123,34 @@ final class PopupContentView: NSView {
         hitRegions = layout.hitRegions
         let boundsRect = CGRect(origin: .zero, size: layout.size)
         let pixelScale = max(scale, 1)
-        let pillBg = tokens.pillBg.resolve(appearance)
-        let pillBorder = tokens.pillBorder.resolve(appearance)
+        let fill = tokens.pillBg.resolve(appearance)
+        // A translucent `pill_bg` (the system theme) sits on real blur, not on bare desktop.
+        backdrop.isHidden = fill.a >= 1
 
-        layer?.backgroundColor = Self.cgColor(pillBg)
-        layer?.cornerRadius = PopupMetrics.cornerRadius
-        layer?.borderWidth = PopupMetrics.borderWidth / pixelScale
-        layer?.borderColor = Self.cgColor(pillBorder)
-        layer?.masksToBounds = false
-        layer?.shadowColor = CGColor.black
-        layer?.shadowOpacity = appearance == .dark
-            ? PopupMetrics.shadowDarkOpacity
-            : PopupMetrics.shadowLightOpacity
-        layer?.shadowRadius = PopupMetrics.shadowRadius
-        layer?.shadowOffset = CGSize(width: 0, height: -PopupMetrics.shadowOffsetY)
-        layer?.shadowPath = CGPath(
-            roundedRect: boundsRect,
-            cornerWidth: PopupMetrics.cornerRadius,
-            cornerHeight: PopupMetrics.cornerRadius,
-            transform: nil
-        )
-        if let rootLayer = layer, rootLayer.contentsScale != CGFloat(pixelScale) {
-            rootLayer.contentsScale = CGFloat(pixelScale)
-        }
+        guard let surface = canvas.layer else { return }
+        surface.contentsScale = CGFloat(pixelScale)
+        surface.backgroundColor = fill.a >= 1 ? Self.cgColor(fill) : CGColor.clear
+        surface.cornerRadius = PopupMetrics.cornerRadius
+        surface.borderWidth = PopupMetrics.borderWidth / pixelScale
+        surface.borderColor = Self.cgColor(tokens.pillBorder.resolve(appearance))
 
         contentLayer.frame = boundsRect
         contentLayer.contentsScale = CGFloat(pixelScale)
-        contentLayer.cornerRadius = PopupMetrics.cornerRadius
-        contentLayer.masksToBounds = true
         let painter = PopupPainter(textRenderer: textRenderer, scale: scale, drawOps: layout.drawOps)
         contentLayer.render = { context in painter.draw(in: context) }
         contentLayer.setNeedsDisplay()
     }
 
-    /// One-shot 0.15 s fade + 4 pt drop; instant under Reduce Motion.
-    func playOpenAnimation(reduceMotion: Bool) {
-        guard let root = layer else { return }
-        if reduceMotion {
-            root.removeAnimation(forKey: "popupOpenFade")
-            root.removeAnimation(forKey: "popupOpenDrop")
-            return
+    private static func roundedMask(radius: Double) -> NSImage {
+        let side = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
         }
-        let timing = CAMediaTimingFunction(name: .easeOut)
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0
-        fade.toValue = 1
-        fade.duration = PopupMetrics.openDuration
-        fade.timingFunction = timing
-        root.add(fade, forKey: "popupOpenFade")
-
-        let drop = CABasicAnimation(keyPath: "transform.translation.y")
-        drop.fromValue = PopupMetrics.dropDistance
-        drop.toValue = 0
-        drop.duration = PopupMetrics.openDuration
-        drop.timingFunction = timing
-        root.add(drop, forKey: "popupOpenDrop")
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 
     private static func cgColor(_ color: RGBA) -> CGColor {

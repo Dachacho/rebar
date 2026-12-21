@@ -152,7 +152,10 @@ final class BarTooltip {
     ) {
         let nsFont = Self.nsFont(font.size, weight: font.weight, name: font.name)
         let ink = tokens.text.resolve(appearance)
-        let background = tokens.pillBg.resolve(appearance)
+        // A translucent `pill_bg` has nothing behind it here; use a solid ground instead.
+        let pillBg = tokens.pillBg.resolve(appearance)
+        let solid = appearance == .dark ? 0.16 : 0.97
+        let background = pillBg.a >= 1 ? pillBg : RGBA(r: solid, g: solid, b: solid)
         let border = tokens.pillBorder.resolve(appearance)
         let signature = "\(message)|\(anchorX)|\(topY)|\(appearance.rawValue)|\(Self.key(background))|\(Self.key(ink))"
         if self.signature == signature, panel?.isVisible == true { return }

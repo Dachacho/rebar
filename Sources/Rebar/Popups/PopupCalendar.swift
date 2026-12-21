@@ -66,13 +66,21 @@ enum CalendarPopup {
         let firstColumn = calendar.firstWeekday
         let leading = (firstWeekdayOfMonth - firstColumn + 7) % 7
 
+        // Weekday numbers of the locale's weekend, as grid columns.
+        let weekendColumns = Set((0..<7).filter { column in
+            let day = calendar.date(byAdding: .day, value: column - leading, to: start)
+            return day.map(calendar.isDateInWeekend) ?? false
+        })
+
         var cells: [CalendarDayModel?] = []
         cells.reserveCapacity(weekCount * 7)
         for index in 0..<(weekCount * 7) {
             let day = index - leading + 1
             if index >= leading, day <= dayCount {
                 let isToday = showsTodayMonth && todayParts.day == day
-                cells.append(CalendarDayModel(day: day, isToday: isToday))
+                cells.append(CalendarDayModel(
+                    day: day, isToday: isToday, isWeekend: weekendColumns.contains(index % 7)
+                ))
             } else {
                 cells.append(nil)
             }

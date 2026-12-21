@@ -5,7 +5,7 @@ import Testing
 private let specExampleTOML = #"""
 version = 1
 
-theme = "opencode"        # opencode | carbonfox | <name of a [themes.<name>] table>
+theme = "opencode"        # opencode | <name of a [themes.<name>] table>
 appearance = "auto"       # auto | dark | light
 
 [bar]

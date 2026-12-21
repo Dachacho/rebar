@@ -6,8 +6,8 @@ One process, one TOML file, and a hard budget of **≤ 20 MB** with every module
 rebar is AppKit + Core Animation + CoreText, written in Swift 6 with no third-party dependencies.
 It has no network access, no telemetry and no helper processes: workspace state, media, power and
 system stats are read in-process. The default look follows Anomaly's design laws — a quiet neutral
-bar, one sparse accent, calibrated status inks and 4 pt geometry — with `system` and `carbonfox`
-presets one line away.
+bar, one sparse accent, calibrated status inks and 4 pt geometry — with a native `system` theme
+one line away.
 
 ## Screenshots and GIFs
 
@@ -35,8 +35,8 @@ and a live config edit. Capture instructions live in [docs/media/README.md](docs
 - **Custom modules:** push text from any script with `rebar set <id> …` and read it with `rebar get`.
 - **Rules and privacy mode:** hide modules per power source, display or app; privacy hides
   now-playing, the front-app name, workspace icons and private custom modules.
-- **Three built-in themes:** `opencode` (default, Anomaly design), `system` (native macOS menu
-  bar) and `carbonfox` (always dark). Every token can be overridden, dark and light.
+- **Two built-in themes:** `opencode` (default, Anomaly design) and `system` (native macOS menu
+  bar), picked from live previews in the settings window. Every token can be overridden, dark and light.
 - **Displays and notch:** one bar per display, per-display active workspace, notch avoidance.
 - **Fullscreen:** a display covered by a fullscreen window hides its bar; other displays stay.
 - **CLI:** `rebar doctor`, `rebar bench`, `rebar snapshot` (PNG without Screen Recording),
@@ -113,7 +113,7 @@ A minimal config — these are also the defaults for the core layout:
 
 ```toml
 version = 1
-theme = "opencode"        # opencode | system | carbonfox | a [themes.<name>] table
+theme = "opencode"        # opencode | system | a [themes.<name>] table
 appearance = "auto"       # auto | dark | light
 
 [bar]
@@ -191,9 +191,8 @@ list, including popups, rules, privacy, custom modules and the settings window.
 
 - `opencode` (default): OpenCode v2 neutrals with Anomaly's steel-blue accent ink and status inks.
   Neutral active-workspace capsule with a 1 px rim, 92% bar over the system blur, 1 px hairline.
-- `system`: native macOS menu bar proportions (22 pt bar, 18 pt capsule, 12 pt padding) with
-  AppKit label opacities and no tint or hairline.
-- `carbonfox`: the old SketchyBar look, always dark, JetBrainsMono Nerd Font.
+- `system`: native macOS menu bar proportions (24 pt bar, 20 pt capsule, 12 pt padding) on the
+  system blur, with label-strength ink and no tint or hairline.
 
 Override any token for a built-in or custom theme; each can be one colour or a dark/light pair:
 
@@ -215,6 +214,7 @@ rebar config check            # validate the active config
 rebar config show             # print the effective config as TOML
 rebar snapshot --dark         # render the live bar off-screen to PNG (default ./snapshots)
 rebar snapshot --light
+rebar snapshot --popups       # every popup as a PNG too
 rebar doctor                  # config, spaceman socket, gaps.top, auto-hide, memory
 rebar bench 60                # sample phys_footprint + CPU% of the running bar
 rebar reload                  # force a config reload
@@ -241,7 +241,7 @@ Built-in Retina Display). Measured on the integrated v0.1.0 tree with the defaul
 **Commands used:** run from the repository root:
 
 ```sh
-scripts/check                 # release build, 289 tests, SPEC §6.1 config check, 60 s bench
+scripts/check                 # release build, 294 tests, SPEC §6.1 config check, 60 s bench
 rebar bench 60
 rebar bench --spawns 10
 rebar bench --settings 5

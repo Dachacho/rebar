@@ -118,68 +118,28 @@ private func themeRichConfig() -> Config {
     #expect(config.resolve() == resolved)
 }
 
-@Test func themeResolverCarbonfoxMatchesPresetAndFoldsStyle() throws {
-    let config = Config(theme: "carbonfox")
-    let resolved = ThemeResolver.resolve(config)
-    let tokens = resolved.theme.tokens
-    #expect(tokens.barBg == themePair("#161616ee"))
-    #expect(tokens.pillBg == themePair("#282828"))
-    #expect(tokens.pillBgSelected == themePair("#3a3a3a"))
-    #expect(tokens.pillBorder == themePair("#ffffff1a"))
-    #expect(tokens.text == themePair("#f2f4f8"))
-    #expect(tokens.textMuted == themePair("#a6a6a6"))
-    #expect(tokens.textFaint == themePair("#949494"))
-    #expect(tokens.accent == themePair("#78a9ff"))
-    #expect(tokens.accentText == themePair("#78a9ff"))
-    #expect(tokens.onAccent == themePair("#161616"))
-    #expect(tokens.success == themePair("#25be6a"))
-    #expect(tokens.warning == themePair("#f2cf76"))
-    #expect(tokens.danger == themePair("#f2639f"))
-    let expectedStyle = ThemeStyleOverrides(
-        font: "JetBrainsMono Nerd Font", fontWeight: .bold, pillRadius: 5, barStyle: .solid,
-        barHeight: 36, barPadding: 8, barGap: 4, fontSize: 13, iconSize: 13, pillHeight: 24, pillPaddingX: 8,
-        emphasisWeight: .bold, forceDark: true
-    )
-    #expect(resolved.theme.styleOverrides == expectedStyle)
-    #expect(resolved.theme.styleOverrides?.font == "JetBrainsMono Nerd Font")
-    #expect(resolved.theme.styleOverrides?.fontWeight == .bold)
-    #expect(resolved.theme.styleOverrides?.pillRadius == 5)
-    #expect(resolved.theme.styleOverrides?.barStyle == .solid)
-    #expect(resolved.config.theme == "carbonfox")
-    #expect(resolved.config.bar.style == .solid)
-    #expect(resolved.bar.style == .solid)
-    #expect(resolved.bar.font == "JetBrainsMono Nerd Font")
-    #expect(resolved.bar.fontWeight == .bold)
-    #expect(resolved.bar.height == 36)
-    #expect(resolved.bar.fontSize == 13)
-    #expect(resolved.pill.radius == 5)
-    #expect(resolved.pill.height == 24)
-    #expect(resolved.pill.paddingX == 8)
-    #expect(resolved.pill.border == false)
+@Test func themeResolverSystemKeepsExplicitUserGeometry() throws {
+    let resolved = ThemeResolver.resolve(Config(theme: "system", bar: BarConfig(height: 30), pill: PillConfig(height: 26)))
+    #expect(resolved.bar.height == 30)
+    #expect(resolved.pill.height == 26)
+    #expect(resolved.bar.padding == 12)
 }
 
-@Test func themeResolverCarbonfoxKeepsExplicitUserStyle() throws {
-    let config = Config(
-        theme: "carbonfox",
-        bar: BarConfig(style: .none, font: "Menlo", fontWeight: .semibold),
-        pill: PillConfig(radius: 9)
-    )
-    let resolved = ThemeResolver.resolve(config)
-    #expect(resolved.bar.style == .none)
-    #expect(resolved.bar.font == "Menlo")
-    #expect(resolved.bar.fontWeight == .semibold)
-    #expect(resolved.pill.radius == 9)
-    #expect(resolved.theme.styleOverrides?.barStyle == .solid)
-    #expect(resolved.theme.styleOverrides?.font == "JetBrainsMono Nerd Font")
-    #expect(resolved.theme.styleOverrides?.fontWeight == .bold)
-    #expect(resolved.theme.styleOverrides?.pillRadius == 5)
+@Test func themeResolverPadsPillsUnlessConfigured() throws {
+    let pills = ThemeResolver.resolve(Config(bar: BarConfig(style: .pills)))
+    #expect(pills.pill.paddingX == 8)
+    #expect(pills.bar.gap == 8)
+    let custom = ThemeResolver.resolve(Config(bar: BarConfig(style: .pills, gap: 20), pill: PillConfig(paddingX: 3)))
+    #expect(custom.pill.paddingX == 3)
+    #expect(custom.bar.gap == 20)
+}
 
-    let partial = Config(theme: "carbonfox", pill: PillConfig(radius: 9))
-    let folded = ThemeResolver.resolve(partial)
-    #expect(folded.bar.style == .solid)
-    #expect(folded.bar.font == "JetBrainsMono Nerd Font")
-    #expect(folded.bar.fontWeight == .bold)
-    #expect(folded.pill.radius == 9)
+@Test func removedCarbonfoxThemeIsRejectedButItsNameIsFree() throws {
+    let error = try #require(themeDecodeFailure("version = 1\ntheme = \"carbonfox\"\n"))
+    #expect(error.line == 2)
+    #expect(error.message.contains("expected opencode, system"))
+    let own = try ConfigLoader.decode("version = 1\ntheme = \"carbonfox\"\n[themes.carbonfox]\naccent = \"#78a9ff\"\n")
+    #expect(own.theme == "carbonfox")
 }
 
 @Test func themeResolverCustomThemeFallsBackToOpencode() throws {
@@ -227,18 +187,17 @@ private func themeRichConfig() -> Config {
 }
 
 @Test func themeResolverAppliesOverridesToSelectedBuiltinTheme() throws {
-    let carbon = Config(
-        theme: "carbonfox",
+    let system = Config(
+        theme: "system",
         themes: [
-            "carbonfox": ThemeOverrides(accent: themePair("#123456")),
+            "system": ThemeOverrides(accent: themePair("#123456")),
             "opencode": ThemeOverrides(accent: themePair("#654321")),
         ]
     )
-    let resolved = ThemeResolver.resolve(carbon)
+    let resolved = ThemeResolver.resolve(system)
     #expect(resolved.theme.tokens.accent == themePair("#123456"))
-    #expect(resolved.theme.tokens.pillBg == themePair("#282828"))
-    #expect(resolved.bar.style == .solid)
-    #expect(resolved.pill.radius == 5)
+    #expect(resolved.theme.tokens.pillBg == themePair("#ffffff1a", "#0000000f"))
+    #expect(resolved.bar.height == 24)
 
     let open = Config(theme: "opencode", themes: [
         "opencode": ThemeOverrides(danger: themePair("#abcdef")),
@@ -281,7 +240,7 @@ private func themeRichConfig() -> Config {
     let emptyTheme = try ConfigLoader.decode("version = 1\ntheme = \"blank\"\n[themes.blank]\n")
     #expect(emptyTheme.themes["blank"] == ThemeOverrides())
     #expect(try ConfigLoader.decode("version = 1\ntheme = \"opencode\"\n").theme == "opencode")
-    #expect(try ConfigLoader.decode("version = 1\ntheme = \"carbonfox\"\n").theme == "carbonfox")
+    #expect(try ConfigLoader.decode("version = 1\ntheme = \"system\"\n").theme == "system")
 
     let unknown = try #require(themeDecodeFailure("version = 1\ntheme = \"missing\"\n"))
     #expect(unknown.kind == .validation)

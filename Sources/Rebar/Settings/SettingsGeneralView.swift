@@ -7,8 +7,7 @@ import Foundation
 final class SettingsGeneralPage: SettingsPage {
     private weak var model: SettingsConfigModel?
     private let loginSwitch = NSSwitch()
-    private var themePopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private var themeNames: [String] = []
+    private var themePicker: SettingsThemePicker?
     private var statusCard: SettingsCard?
     private var doctorTask: Task<Void, Never>?
 
@@ -16,8 +15,10 @@ final class SettingsGeneralPage: SettingsPage {
         self.model = model
         super.init(model: model, title: "General")
 
+        let picker = SettingsThemePicker { [weak self] name in self?.model?.setString(["theme"], value: name) }
+        themePicker = picker
         addSection("Look", rows: [
-            SettingsRow("Theme", control: makeThemePopup()),
+            picker,
             SettingsRow("Appearance", control: binder.choice(
                 ["appearance"], [("auto", "Auto"), ("dark", "Dark"), ("light", "Light")], segmented: true
             )),
@@ -54,28 +55,11 @@ final class SettingsGeneralPage: SettingsPage {
 
     // MARK: - Theme
 
-    private func makeThemePopup() -> NSPopUpButton {
-        SettingsControlSize.fix(themePopup, width: SettingsMetrics.popupW, height: 24)
-        let target = ClosureTarget { [weak self] in
-            guard let self, self.themeNames.indices.contains(self.themePopup.indexOfSelectedItem) else { return }
-            self.model?.setString(["theme"], value: self.themeNames[self.themePopup.indexOfSelectedItem])
-        }
-        binder.retain(target)
-        themePopup.target = target
-        themePopup.action = #selector(ClosureTarget.fire)
-        return themePopup
-    }
-
     private func refreshDynamic() {
         guard let model else { return }
         let custom = model.config.themes.keys.filter { !ConfigSchema.builtInThemes.contains($0) }.sorted()
-        let names = ["opencode", "system", "carbonfox"] + custom
-        if names != themeNames {
-            themeNames = names
-            themePopup.removeAllItems()
-            themePopup.addItems(withTitles: names.map(Self.themeTitle))
-        }
-        if let index = themeNames.firstIndex(of: model.config.theme) { themePopup.selectItem(at: index) }
+        let names = ConfigSchema.builtInThemes + custom
+        if themePicker?.update(names: names, config: model.config, title: Self.themeTitle) == true { relayout() }
         loginSwitch.state = FileManager.default.fileExists(atPath: RebarPaths.launchAgentURL.path) ? .on : .off
     }
 
@@ -83,7 +67,6 @@ final class SettingsGeneralPage: SettingsPage {
         switch name {
         case "opencode": "OpenCode"
         case "system": "System"
-        case "carbonfox": "Carbonfox"
         default: name
         }
     }

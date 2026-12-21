@@ -28,175 +28,35 @@ enum PopupLayoutEngine {
         barFont: String,
         text: TextRenderer
     ) -> PopupLayout {
-        let width = document.width
-        let padding = PopupMetrics.padding
-        let contentWidth = width - padding * 2
-        let bodyFont = ResolvedFont(name: barFont, size: PopupMetrics.bodyFontSize, weight: .regular)
-        let smallFont = ResolvedFont(name: barFont, size: PopupMetrics.smallFontSize, weight: .regular)
-        let chevronFont = ResolvedFont(name: barFont, size: PopupMetrics.chevronFontSize, weight: .regular)
-        let height = totalHeight(document)
-
-        var ops: [PopupDrawOp] = []
-        var hits: [PopupHitRegion] = []
-        var yTop = height - padding
-        var isFirstBlock = true
-
-        func color(_ role: PopupColorRole) -> RGBA {
-            resolve(role, tokens: tokens, appearance: appearance)
-        }
-
-        for section in document.sections {
-            if !isFirstBlock { yTop -= PopupMetrics.sectionSpacing }
-            isFirstBlock = false
-            if let title = section.title {
-                ops.append(.text(
-                    title,
-                    x: padding,
-                    centerY: yTop - PopupMetrics.sectionTitleHeight / 2,
-                    font: smallFont,
-                    color: color(.faint)
-                ))
-                yTop -= PopupMetrics.sectionTitleHeight
-            }
-            for row in section.rows {
-                let centerY = yTop - PopupMetrics.rowHeight / 2
-                ops.append(.text(
-                    row.label,
-                    x: padding,
-                    centerY: centerY,
-                    font: bodyFont,
-                    color: color(row.labelRole)
-                ))
-                let valueWidth = text.width(row.value, font: bodyFont)
-                ops.append(.text(
-                    row.value,
-                    x: width - padding - valueWidth,
-                    centerY: centerY,
-                    font: bodyFont,
-                    color: color(row.valueRole)
-                ))
-                yTop -= PopupMetrics.rowHeight
-            }
-        }
-
-        if let calendar = document.calendar {
-            if !isFirstBlock { yTop -= PopupMetrics.sectionSpacing }
-            isFirstBlock = false
-            layoutCalendar(
-                calendar, into: &ops, hits: &hits, yTop: &yTop,
-                width: width, padding: padding, contentWidth: contentWidth,
-                bodyFont: bodyFont, smallFont: smallFont, chevronFont: chevronFont,
-                color: color, text: text
-            )
-        }
-
-        if let footer = document.footer {
-            if !isFirstBlock { yTop -= PopupMetrics.footerTopGap }
-            isFirstBlock = false
-            let centerY = yTop - PopupMetrics.footerHeight / 2
-            ops.append(.text(footer.title, x: padding, centerY: centerY, font: bodyFont, color: color(.accentText)))
-            hits.append(PopupHitRegion(
-                rect: CGRect(x: padding, y: yTop - PopupMetrics.footerHeight, width: contentWidth, height: PopupMetrics.footerHeight),
-                action: footer.action
-            ))
-            yTop -= PopupMetrics.footerHeight
-        }
-
-        return PopupLayout(size: CGSize(width: width, height: height), drawOps: ops, hitRegions: hits)
+        var builder = PopupLayoutBuilder(
+            width: document.width, height: totalHeight(document), fontName: barFont, text: text,
+            color: { resolve($0, tokens: tokens, appearance: appearance) }
+        )
+        if let header = document.header { builder.add(header) }
+        for section in document.sections { builder.add(section) }
+        if let calendar = document.calendar { builder.add(calendar) }
+        if let footer = document.footer { builder.add(footer) }
+        return PopupLayout(
+            size: CGSize(width: document.width, height: builder.height),
+            drawOps: builder.ops, hitRegions: builder.hits
+        )
     }
 
     private static func totalHeight(_ document: PopupDocument) -> Double {
-        var height = PopupMetrics.padding * 2
-        var isFirstBlock = true
-        for section in document.sections {
-            if !isFirstBlock { height += PopupMetrics.sectionSpacing }
-            isFirstBlock = false
-            if section.title != nil { height += PopupMetrics.sectionTitleHeight }
-            height += Double(section.rows.count) * PopupMetrics.rowHeight
+        var blocks: [Double] = []
+        if document.header != nil {
+            blocks.append(PopupMetrics.headerHeight + PopupMetrics.meterGap + PopupMetrics.meterHeight)
+        }
+        blocks += document.sections.map { section in
+            (section.title == nil ? 0 : PopupMetrics.sectionTitleHeight) + Double(section.rows.count) * PopupMetrics.rowHeight
         }
         if document.calendar != nil {
-            if !isFirstBlock { height += PopupMetrics.sectionSpacing }
-            isFirstBlock = false
-            height += PopupMetrics.calendarHeaderHeight + PopupMetrics.weekdayHeight
-            height += Double(CalendarPopup.weekCount) * PopupMetrics.calendarRowHeight
+            blocks.append(PopupMetrics.calendarHeaderHeight + PopupMetrics.weekdayHeight
+                + Double(CalendarPopup.weekCount) * PopupMetrics.calendarRowHeight)
         }
-        if document.footer != nil {
-            if !isFirstBlock { height += PopupMetrics.footerTopGap }
-            height += PopupMetrics.footerHeight
-        }
-        return height
-    }
-
-    private static func layoutCalendar(
-        _ calendar: CalendarMonthModel,
-        into ops: inout [PopupDrawOp],
-        hits: inout [PopupHitRegion],
-        yTop: inout Double,
-        width: Double,
-        padding: Double,
-        contentWidth: Double,
-        bodyFont: ResolvedFont,
-        smallFont: ResolvedFont,
-        chevronFont: ResolvedFont,
-        color: (PopupColorRole) -> RGBA,
-        text: TextRenderer
-    ) {
-        // Month header: ‹ title ›
-        let headerHeight = PopupMetrics.calendarHeaderHeight
-        let headerCenter = yTop - headerHeight / 2
-        let chevronHitWidth: Double = 24
-        let leftHit = CGRect(x: padding, y: yTop - headerHeight, width: chevronHitWidth, height: headerHeight)
-        let rightHit = CGRect(x: padding + contentWidth - chevronHitWidth, y: yTop - headerHeight, width: chevronHitWidth, height: headerHeight)
-        let leftGlyph = "‹"
-        let rightGlyph = "›"
-        let leftWidth = text.width(leftGlyph, font: chevronFont)
-        let rightWidth = text.width(rightGlyph, font: chevronFont)
-        ops.append(.text(leftGlyph, x: leftHit.minX + (chevronHitWidth - leftWidth) / 2, centerY: headerCenter, font: chevronFont, color: color(.muted)))
-        ops.append(.text(rightGlyph, x: rightHit.minX + (chevronHitWidth - rightWidth) / 2, centerY: headerCenter, font: chevronFont, color: color(.muted)))
-        let titleWidth = text.width(calendar.title, font: bodyFont)
-        ops.append(.text(calendar.title, x: width / 2 - titleWidth / 2, centerY: headerCenter, font: bodyFont, color: color(.text)))
-        let titleHit = CGRect(x: width / 2 - titleWidth / 2 - 6, y: yTop - headerHeight, width: titleWidth + 12, height: headerHeight)
-        hits.append(PopupHitRegion(rect: leftHit, action: .calendarPrevious))
-        hits.append(PopupHitRegion(rect: titleHit, action: .calendarToday))
-        hits.append(PopupHitRegion(rect: rightHit, action: .calendarNext))
-        yTop -= headerHeight
-
-        // Weekday symbols, rotated to the configured first weekday.
-        let columnWidth = contentWidth / 7
-        for (index, symbol) in calendar.weekdaySymbols.enumerated() {
-            let symbolWidth = text.width(symbol, font: smallFont)
-            let columnX = padding + Double(index) * columnWidth
-            ops.append(.text(symbol, x: columnX + (columnWidth - symbolWidth) / 2, centerY: yTop - PopupMetrics.weekdayHeight / 2, font: smallFont, color: color(.faint)))
-        }
-        yTop -= PopupMetrics.weekdayHeight
-
-        // Six fixed week rows keep the popup height stable while changing months.
-        for week in calendar.weeks {
-            let rowCenter = yTop - PopupMetrics.calendarRowHeight / 2
-            for (column, cell) in week.enumerated() where column < 7 {
-                guard let day = cell else { continue }
-                let columnX = padding + Double(column) * columnWidth
-                let label = String(day.day)
-                let labelWidth = text.width(label, font: bodyFont)
-                if day.isToday {
-                    let capsule = CGRect(
-                        x: columnX + (columnWidth - PopupMetrics.capsuleWidth) / 2,
-                        y: rowCenter - PopupMetrics.capsuleHeight / 2,
-                        width: PopupMetrics.capsuleWidth,
-                        height: PopupMetrics.capsuleHeight
-                    )
-                    ops.append(.capsule(capsule, cornerRadius: PopupMetrics.capsuleRadius, color: color(.pillBgSelected)))
-                }
-                ops.append(.text(
-                    label,
-                    x: columnX + (columnWidth - labelWidth) / 2,
-                    centerY: rowCenter,
-                    font: bodyFont,
-                    color: color(day.isToday ? .accentText : .text)
-                ))
-            }
-            yTop -= PopupMetrics.calendarRowHeight
-        }
+        if document.footer != nil { blocks.append(PopupMetrics.footerHeight) }
+        return PopupMetrics.padding * 2 + blocks.reduce(0, +)
+            + PopupMetrics.sectionSpacing * Double(max(0, blocks.count - 1))
     }
 
     static func resolve(_ role: PopupColorRole, tokens: ThemeTokens, appearance: ColorAppearance) -> RGBA {
@@ -205,6 +65,10 @@ enum PopupLayoutEngine {
         case .muted: return tokens.textMuted.resolve(appearance)
         case .faint: return tokens.textFaint.resolve(appearance)
         case .accentText: return tokens.accentText.resolve(appearance)
+        case .accent: return tokens.accent.resolve(appearance)
+        case .onAccent: return tokens.onAccent.resolve(appearance)
+        case .track: return tokens.pillBgSelected.resolve(appearance)
+        case .separator: return tokens.pillBorder.resolve(appearance)
         case .pillBgSelected: return tokens.pillBgSelected.resolve(appearance)
         case .warning: return tokens.warning.resolve(appearance)
         case .danger: return tokens.danger.resolve(appearance)

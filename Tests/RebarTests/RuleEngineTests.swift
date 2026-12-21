@@ -139,7 +139,7 @@ private let sampleFacts = RuleFacts(
     let sections = SectionBuilder.build(layout: config.layout, context: ruleContext(config: config, state: state))
     try #require(sections.left.count == 1)
     #expect(sections.left[0].key == "cpu|ram")
-    try #require(sections.left[0].elements.count == 1)
+    try #require(sections.left[0].elements.count == 2)
     guard case .text(let text, _, _) = sections.left[0].elements[0].content else {
         Issue.record("expected ram text")
         return

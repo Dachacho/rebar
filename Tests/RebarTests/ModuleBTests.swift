@@ -35,6 +35,11 @@ private func moduleBSymbol(_ element: RenderElement?) -> (name: String, color: C
     return (name, color)
 }
 
+private func moduleBBattery(_ element: RenderElement?) -> (level: Double, charging: Bool, fill: ColorPair)? {
+    guard let element, case .battery(let level, let charging, _, _, let fill) = element.content else { return nil }
+    return (level, charging, fill)
+}
+
 private func moduleBGlyph(_ element: RenderElement?) -> (glyph: String, color: ColorPair)? {
     guard let element, case .glyph(let glyph, _, let color) = element.content else {
         return nil
@@ -177,27 +182,27 @@ func cpuAndRamFormatRoundedValues() {
     let ctx = moduleBContext(config: config, state: state)
 
     let cpu = CpuModule.render(ctx)
-    #expect(cpu.count == 1)
-    #expect(moduleBText(cpu.first)?.text == "C 13%")
-    #expect(moduleBText(cpu.first)?.color == ctx.tokens.textMuted)
+    #expect(cpu.map { moduleBText($0)?.text } == ["C", "13%"])
+    #expect(moduleBText(cpu.first)?.color == ctx.tokens.textFaint)
+    #expect(moduleBText(cpu.last)?.color == ctx.tokens.text)
 
     let ram = RamModule.render(ctx)
-    #expect(ram.count == 1)
-    #expect(moduleBText(ram.first)?.text == "R 73%")
-    #expect(moduleBText(ram.first)?.color == ctx.tokens.textMuted)
+    #expect(ram.map { moduleBText($0)?.text } == ["R", "73%"])
+    #expect(moduleBText(ram.first)?.color == ctx.tokens.textFaint)
+    #expect(moduleBText(ram.last)?.color == ctx.tokens.text)
 
     var withIcons = config
     withIcons.modules.cpu.common.icon = "cpu"
     withIcons.modules.ram.common.icon = "memorychip"
     let iconCtx = moduleBContext(config: withIcons, state: state)
     let cpuWithIcon = CpuModule.render(iconCtx)
-    #expect(cpuWithIcon.count == 2)
+    #expect(cpuWithIcon.count == 3)
     #expect(moduleBSymbol(cpuWithIcon.first)?.name == "cpu")
-    #expect(moduleBText(cpuWithIcon.last)?.text == "C 13%")
+    #expect(moduleBText(cpuWithIcon.last)?.text == "13%")
     let ramWithIcon = RamModule.render(iconCtx)
-    #expect(ramWithIcon.count == 2)
+    #expect(ramWithIcon.count == 3)
     #expect(moduleBSymbol(ramWithIcon.first)?.name == "memorychip")
-    #expect(moduleBText(ramWithIcon.last)?.text == "R 73%")
+    #expect(moduleBText(ramWithIcon.last)?.text == "73%")
 }
 
 @Test @MainActor
@@ -216,20 +221,22 @@ func batteryWarnsBelowThresholdAndHiddenWhenAbsent() {
     let lowCtx = moduleBContext(state: state)
     let low = BatteryModule.render(lowCtx)
     #expect(low.count == 2)
-    #expect(moduleBSymbol(low.first)?.name == "battery.25")
+    #expect(moduleBBattery(low.first)?.level == 0.154)
+    #expect(moduleBBattery(low.first)?.fill == lowCtx.tokens.warning)
     #expect(moduleBText(low.last)?.text == "15%")
     #expect(moduleBText(low.last)?.color == lowCtx.tokens.warning)
 
     // Charging suppresses the warning color.
     state.battery = BatteryInfo(percent: 15, isPresent: true, isCharging: true)
     let chargingCtx = moduleBContext(state: state)
-    #expect(moduleBSymbol(BatteryModule.render(chargingCtx).first)?.name == "battery.100.bolt")
-    #expect(moduleBText(BatteryModule.render(chargingCtx).last)?.color == chargingCtx.tokens.textMuted)
+    #expect(moduleBBattery(BatteryModule.render(chargingCtx).first)?.charging == true)
+    #expect(moduleBBattery(BatteryModule.render(chargingCtx).first)?.fill == chargingCtx.tokens.success)
+    #expect(moduleBText(BatteryModule.render(chargingCtx).last)?.color == chargingCtx.tokens.text)
 
     // At the threshold is not below it.
     state.battery = BatteryInfo(percent: 20, isPresent: true, isCharging: false)
     let okCtx = moduleBContext(state: state)
-    #expect(moduleBText(BatteryModule.render(okCtx).last)?.color == okCtx.tokens.textMuted)
+    #expect(moduleBText(BatteryModule.render(okCtx).last)?.color == okCtx.tokens.text)
 
     // Custom format and icon override.
     var config = Config()

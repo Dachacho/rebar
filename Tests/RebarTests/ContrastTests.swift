@@ -36,12 +36,13 @@ private func grounds(theme: String, _ appearance: ColorAppearance) -> [RGBA] {
     return appearance == .dark ? [gray(1), gray(0.15)] : [gray(0), gray(0.94)]
 }
 
-@Test(arguments: ["opencode", "system", "carbonfox"])
+@Test(arguments: ["opencode", "system"])
 func builtinThemeTextMeetsContrast(theme: String) {
     let resolved = ThemeResolver.resolve(Config(theme: theme))
     let t = resolved.theme.tokens
-    let modes: [ColorAppearance] = resolved.theme.styleOverrides?.forceDark == true ? [.dark] : [.dark, .light]
-    for mode in modes {
+    for mode in [ColorAppearance.dark, .light] {
+        let today = ratio(t.onAccent.resolve(mode), on: t.accent.resolve(mode))
+        #expect(today >= 4.5, "\(theme) \(mode) on_accent: \(today)")
         for wallpaper in grounds(theme: theme, mode) {
             let bar = over(t.barBg.resolve(mode), wallpaper)
             let selected = over(t.pillBgSelected.resolve(mode), bar)

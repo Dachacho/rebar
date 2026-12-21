@@ -11,7 +11,7 @@ Status: **v0.1 implemented (milestones 0–14).** The milestone 0 _verify_ items
 
 1. **Low memory as a hard rule.** With every module enabled, on 2 displays, RSS/phys_footprint stays **≤ 20 MB**, and idle CPU stays at ~0%. That's roughly what `spaceman-agent` itself uses.
 2. **One source of truth.** Everything is customized in `config.toml`, by hand or through the settings window (§14.9), which edits the same file and keeps your comments. No scripts, no plugin folder, no rc file. The config works like spaceman's: `version = 1`, unknown keys are rejected, edits apply live, and a broken edit keeps the last valid config.
-3. **Clean by default.** Out of the box it follows Anomaly's design laws (`docs/research/anomaly-design.md`): OpenCode neutrals, one sparse accent, 4 pt geometry, quiet system type, calibrated status colour, tested contrast, light and dark. `system` (native macOS) and `carbonfox` are one line away. Every look decision can be overridden from the file.
+3. **Clean by default.** Out of the box it follows Anomaly's design laws (`docs/research/anomaly-design.md`): OpenCode neutrals, one sparse accent, 4 pt geometry, quiet system type, calibrated status colour, tested contrast, light and dark. `system` (native macOS) is one line away. Every look decision can be overridden from the file.
 4. **Spaceman first.** Workspace state comes straight from spaceman. Other window managers can be added later behind an adapter, but v1 ships spaceman only.
 
 ## 2. Non-goals (v0.1)
@@ -34,7 +34,7 @@ Status: **v0.1 implemented (milestones 0–14).** The milestone 0 _verify_ items
 | 5 | Extensibility | Built-in modules only for v1. |
 | 6 | Modules v1 | workspaces, front_app, now_playing, clock, cpu, ram, battery, wifi, separator, spacer |
 | 7 | Mouse | Off by default. Optional `click = "switch"` and `scroll = true` on workspaces. (Superseded by 40.) |
-| 8 | Look | Default theme `opencode` (decision 31, Anomaly design); `system` (native macOS) and `carbonfox` (old SketchyBar config) are presets. Everything can be overridden. |
+| 8 | Look | Default theme `opencode` (decision 31, Anomaly design); `system` (native macOS) is the other built-in (carbonfox removed by decision 58). Everything can be overridden. |
 | 9 | Displays | One bar per display. Option `displays = "main"`. |
 | 10 | Audience | Personal first, public later. |
 | 11 | Window gap | Set spaceman `[settings.gaps] top` by hand in dotfiles: at least the bar height, suggested height + 4 (see 27). `rebar doctor` warns when windows would cover the bar. rebar never writes spaceman's config. |
@@ -84,6 +84,7 @@ Status: **v0.1 implemented (milestones 0–14).** The milestone 0 _verify_ items
 | 55 | Safety fixes before v0.1 (2026-12-21) | (1) The settings window writes compare-and-swap: before writing it checks the file still matches what it last read or wrote, and a hand edit always wins over a pending settings change (never overwritten). (2) The `[privacy]` table and `privacy.auto` are gone from the loader, schema and settings (they promised screen-sharing protection that decision 43 dropped); `[privacy]` is now an unknown-key error. (3) Only one bar per session: an exclusive `flock` on `~/Library/Caches/rebar/bar.lock`, released by the kernel on exit or crash; a second `rebar` prints a message and exits 0 (so a login item never retries); `rebar snapshot` never takes the lock. (4) The Homebrew formula and README point at the user's repository, never Anomaly's organization. |
 | 56 | Settings window in its own process (2026-12-21) | The settings window runs in a short-lived `rebar settings` process, not in the bar. Measured: opening it in-process left ~6 MB of AppKit one-time state (CoreUI control images, malloc arenas) in the bar for good (14 → 20 MB), which no amount of releasing could return. The bar launches `rebar settings` once per user action (settings button, menu, `rebar settings`); a second open brings the window forward (exclusive `flock` on `~/Library/Caches/rebar/settings.lock`, pid in `settings.pid`); `rebar settings close` over the socket sends it SIGTERM, which closes the window and flushes a pending edit. The bar picks up edits through the normal config live reload. This is the one process the bar starts, and only on a click, never in steady state. `rebar bench --settings` now fails if the bar keeps more than +0.5 MB after the window closes. |
 | 57 | Settings window redesign (2026-12-21) | The first settings window was a schema dump: right-aligned labels, every key a row (icon glyph, icon font, colour strings), raw config values, no grouping. Rebuilt on spaceman's settings grammar (`spaceman:docs/design-system.md`) in AppKit: sidebar + raised panel, cards of fixed-height rows on one text rail and one control rail, OpenCode neutrals, one regular weight, plain-word labels. Pages are General, Bar, Layout, Modules, Colors, Rules; rarely-changed per-module keys stay in config.toml. `rebar settings --snap` renders every page for review. |
+| 58 | Two themes and a polish pass (2026-12-22) | Built-ins are `opencode` (default) and `system`; `carbonfox` is removed (`theme = "carbonfox"` is an unknown-theme error unless you declare `[themes.carbonfox]`), with the preset hooks only it used (font, weight, radius, forced dark). `system` moves to 24/20 pt, 15 pt icons and stronger label ink because its icons read as disabled. Bar: the battery is a drawn gauge at the exact level with a bolt and `success` fill while charging (a set `icon` still wins); "CPU 8%" splits into a faint label and a bright value unless `color` is set; hover and click targets extend up to 6 pt into the gap so highlights no longer touch the text; an opaque active capsule casts a 1 pt shadow; `pills` style pads its boxes 8 pt. Popups: header number + meter, hairlines, process bars, filled today; the shadow comes from the window (the old layer shadow was clipped by its own window), the open animation moves the window, and translucent themes get real blur (they were nearly transparent). Settings: themes are picked from live previews. Fixed: per-process CPU was 41.7× too low on Apple Silicon. |
 
 ## 4. Architecture
 
@@ -164,7 +165,7 @@ Path: `~/.config/rebar/config.toml` (or `$REBAR_CONFIG`). If the file is missing
 ```toml
 version = 1
 
-theme = "opencode"        # opencode (Anomaly) | system (macOS menu bar) | carbonfox | <name of a [themes.<name>] table>
+theme = "opencode"        # opencode (Anomaly) | system (macOS menu bar) | <name of a [themes.<name>] table>
 appearance = "auto"       # auto | dark | light
 
 [bar]
@@ -184,7 +185,7 @@ blur      = true          # system blur behind a solid bar, like the menu bar
 [pill]
 height    = 22
 radius    = 6               # OpenCode radius.md
-padding_x = 0
+padding_x = 0               # style = "pills" uses 8 (and bar.gap 8) until you set them
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.
@@ -291,31 +292,31 @@ OpenCode v2 neutrals (`anomalyco/rune` → `themes/opencode/assets/theme.json`) 
 | `text` | v2 text-base | `#fafafa` | `#161616` |
 | `text_muted` | v2 text-muted | `#aeaeae` | `#5c5c5c` |
 | `text_faint` | v2 text-faint, raised for ≥ 4.5:1 on every bar surface (rune: `#808080`) | `#9a9a9a` | `#666666` |
-| `accent` (reserved: a future filled active style) | Anomaly steel blue, fill-safe | `#4671b3` | `#366dbe` |
+| `accent` (fills only: today in the calendar, popup meters) | Anomaly steel blue, fill-safe | `#4671b3` | `#366dbe` |
 | `accent_text` (active workspace label) | Anomaly accent ink | `#8cb8ff` | `#2558b8` |
-| `on_accent` (reserved) | — | `#ffffff` | `#ffffff` |
-| `success` (reserved) / `warning` / `danger` | Anomaly status inks | `#8de8b8` / `#fcbe54` / `#fc9382` | `#1d6746` / `#7c4b02` / `#7f1f29` |
+| `on_accent` (text on `accent`) | — | `#ffffff` | `#ffffff` |
+| `success` (charging) / `warning` / `danger` | Anomaly status inks | `#8de8b8` / `#fcbe54` / `#fc9382` | `#1d6746` / `#7c4b02` / `#7f1f29` |
 
 Rules (Anomaly's laws, §2.2 of the research doc): neutral ladder with one sparse accent (ink, never a block); semantic tokens only; 4 pt geometry, radius ladder 2/4/6/8/10, `R_inner = R_outer − inset`; hairlines before shadows; quiet role-based type with tabular digits; status colour on icon + text only when it means something (low battery, offline, config error); one-shot 0.15 s fades only; verify by looking in dark and light; contrast enforced by `ContrastTests`.
 
 ### `system`
-Looks like it belongs to macOS: the system blur (`NSVisualEffectView`, `.menu`) with no tint or hairline, AppKit label opacities, monochrome selection. Preset geometry: 22 pt bar, 18 pt capsule, padding 12, 14 pt icons.
+Looks like it belongs to macOS: the system blur (`NSVisualEffectView`, `.menu`) with no tint or hairline, near-full label ink like Apple's own status items, a lit monochrome selection. Popups sit on the `.popover` material. Preset geometry: 24 pt bar, 20 pt capsule, padding 12, 15 pt icons.
 
 | rebar role | dark | light |
 |---|---|---|
-| `bar_bg` / `bar_border` / `pill_rim` | `#00000000` | `#00000000` |
+| `bar_bg` / `bar_border` | `#00000000` | `#00000000` |
 | `pill_bg` | `#ffffff1a` | `#0000000f` |
-| `pill_bg_selected` | `#ffffff26` | `#0000001a` |
-| `text` (labelColor) | `#ffffff` | `#000000e0` |
-| `text_muted` (secondaryLabel) | `#ffffffb3` | `#000000a6` |
-| `text_faint` (55%) | `#ffffff8c` | `#0000008c` |
-| `accent_text` | `#ffffff` | `#000000e0` |
-| `success` / `warning` / `danger` | `#30d158` / `#ff9f0a` / `#ff8a82` | `#248a3d` / `#c93400` / `#c4000f` |
+| `pill_bg_selected` | `#ffffff2e` | `#0000001c` |
+| `pill_rim` | `#ffffff1f` | `#00000014` |
+| `pill_border` | `#ffffff24` | `#0000001f` |
+| `text` | `#ffffff` | `#000000e6` |
+| `text_muted` | `#ffffffd9` | `#000000bf` |
+| `text_faint` | `#ffffff99` | `#00000099` |
+| `accent` / `on_accent` | `#0a6ee8` / `#ffffff` | `#0a6ee8` / `#ffffff` |
+| `accent_text` | `#ffffff` | `#000000e6` |
+| `success` / `warning` / `danger` | `#30d158` / `#ffb340` / `#ff8a82` | `#1f7a34` / `#a34700` / `#c4000f` |
 
 `rebar snapshot` cannot capture the real blur (the window server draws it); it paints a stand-in tint instead.
-
-### `carbonfox` (your SketchyBar look)
-Always dark (`forceDark`), like Anomaly's HUDs: `bar_bg #161616ee`, `pill_bg #282828`, `pill_bg_selected #3a3a3a`, `pill_rim #ffffff1f`, `text #f2f4f8`, `text_muted #a6a6a6`, `text_faint #949494`, `accent_text #78a9ff`, `warning #f2cf76`, `danger #f2639f`. `JetBrainsMono Nerd Font` bold 13, 36 pt bar, 24 pt pill, radius 5.
 
 ### Fonts and presets
 `system` (or `""`/`SF Pro`) is the menu bar font with tabular digits; `SF Mono` (or any unresolved name) is the system monospaced font; installed fonts pick the family face closest to `font_weight` and get tabular digits. A preset's style overrides apply only where `[bar]`/`[pill]` still equal their built-in defaults.
@@ -335,7 +336,7 @@ rebar doctor              checks: spaceman running? socket reachable? gaps.top �
 rebar --version           print the git tag (or release version fallback)
 rebar service install|uninstall|status    login item via LaunchAgent (~/Library/LaunchAgents/com.rebar.bar.plist)
 rebar bench [seconds]     sample phys_footprint + CPU% of the running bar, print min/avg/max
-rebar snapshot [--dark|--light] [--out DIR]   render the bar to PNG without screen capture
+rebar snapshot [--dark|--light] [--popups] [--out DIR]   render the bar (and every popup) to PNG without screen capture
 rebar set <id> [text=…] [icon=…] [color=text|muted|faint|accent|warning|danger|#hex] [hidden=true|false]
                           push values into a running bar's custom.<id> module
 rebar get <id>            print the current values of a custom.<id> module
@@ -388,7 +389,7 @@ Status: milestones 0–14 are implemented for v0.1. One milestone per task; each
 0. **Verify** (no product code yet): learn the socket wire format from spaceman's source; confirm `workspace-state.json` changes on switch; confirm CWWiFiClient RSSI without Location; measure an empty AppKit panel's footprint to know the starting baseline.
 1. **Skeleton:** SwiftPM project, one panel per display, config loading/validation/live reload, `opencode` theme, clock module. Budget check.
 2. **Spaceman:** provider, workspaces module with app icons, front_app.
-3. **The rest:** now_playing, cpu, ram, battery, wifi, separator/spacer, carbonfox preset.
+3. **The rest:** now_playing, cpu, ram, battery, wifi, separator/spacer, carbonfox preset (removed later, decision 58).
 4. **Daily-drivable:** `doctor`, `service`, `bench`, notch handling, failure states. Replace SketchyBar.
 5. **Verify v0.1 unknowns** (findings into §13, no product code): §14.3 menu reveal with mouse-enabled panels and a menu-bar-shown signal; §14.6 Focus source; §14.8 screen-sharing signal; §14.2 spaceman error source (read spaceman's `src/control.rs` and the `status` command, cite file:line); §14.13 bench vs `ps` CPU-time mismatch.
 6. **Config schema + `rebar init`** (§14.10). No behaviour change.
@@ -464,12 +465,12 @@ Rules for every item: AppKit + Core Animation only, no new processes (except the
 - New module `settings`: one SF Symbol `slider.horizontal.3` at `icon_size`, `text_faint`, hover → `text`. Click opens the settings window. Default layout: last item on the right, after `clock`.
 
 ### 14.5 Popups
-- **Host:** one borderless non-activating `NSPanel`, created on open and released on close (no cached popup windows). Anchored under the module, centered on it, clamped 8 pt inside the screen, 6 pt below the bar. Background `pill_bg`, 1 px `pill_border`, radius 10, padding 12, one soft shadow (black 20% dark / 10% light, blur 16, y 4). Opens with a 0.15 s fade + 4 pt drop; closes instantly. Closes on: second click on the module, click outside, Escape, display change, the module disappearing. One popup at a time; clicking another module moves it.
-- **Content** is plain rows (label `text_muted`, value `text`, tabular digits), section titles 11 pt `text_faint` uppercase-free. Live data refreshes every 2 s only while open (shared ticker).
-- **clock:** month grid, Monday first (`first_weekday` key, default from locale), today in a `pill_bg_selected` capsule with `accent_text`; ‹ › to change month; click the title → back to today. No events (decision 37).
-- **cpu:** user / system / idle %, load average 1/5/15, thermal state (`ProcessInfo.thermalState`), top 5 processes by CPU (`proc_listallpids` + `proc_pidinfo` deltas, in-process). Footer: "Activity Monitor" → opens it.
-- **ram:** used / compressed / swap / pressure (`host_statistics64`, `sysctl vm.swapusage`), top 5 by footprint (`proc_pid_rusage` `ri_phys_footprint`).
-- **battery:** percent, state (charging / on battery / full), time remaining (`IOPSGetTimeRemainingEstimate` / power source dict), power source, cycle count and condition (IORegistry `AppleSmartBattery`), and `low_threshold` + new `critical_threshold` (default 10 → `danger`).
+- **Host:** one borderless non-activating `NSPanel`, created on open and released on close (no cached popup windows). Anchored under the module, centered on it, clamped 8 pt inside the screen, 6 pt below the bar. Background `pill_bg` (on the `.popover` blur when it is translucent), 1 px `pill_border`, radius 12, padding 14, the window server's shadow. Opens with a 0.15 s fade + 4 pt drop; closes instantly. Closes on: second click on the module, click outside, Escape, display change, the module disappearing. One popup at a time; clicking another module moves it.
+- **Content** gives the answer first: a header (title 11 pt `text_faint`, one 24 pt number, its context in `text_muted`, a 6 pt meter), then rows (label `text_muted`, value `text`, tabular digits) in sections split by hairlines. Meter segments are keyed by a dot on their row. Top-process rows carry a small bar relative to the largest. Live data refreshes every 2 s only while open (shared ticker).
+- **clock:** month grid, Monday first (`first_weekday` key, default from locale), today filled with `accent` / `on_accent`, weekends `text_faint`; ‹ › to change month; click the title → back to today. No events (decision 37).
+- **cpu:** percent in use with a user / system meter, load average 1/5/15, thermal state (`ProcessInfo.thermalState`), top 5 processes by CPU (`proc_listallpids` + `proc_pidinfo` deltas converted from Mach ticks, in-process; 100% = one core, like Activity Monitor). Footer: "Activity Monitor" → opens it.
+- **ram:** percent used with an apps-and-system / compressed meter, swap, pressure (`host_statistics64`, `sysctl vm.swapusage`), top 5 by footprint (`proc_pid_rusage` `ri_phys_footprint`). Same footer.
+- **battery:** percent, state (charging / on battery / full), time remaining (`IOPSGetTimeRemainingEstimate` / power source dict), power source, cycle count and condition (IORegistry `AppleSmartBattery`), and `low_threshold` + new `critical_threshold` (default 10 → `danger`). The meter is `success` while charging and takes the status ink below the thresholds.
 
 ### 14.6 New modules
 - **`focus`:** shows `moon.fill` (or the active Focus's symbol if available) in `text_muted` when a Focus is on; hidden when off. Source decided in milestone 5 (§13, decision 42): the only reliable source needs Full Disk Access (`~/Library/DoNotDisturb/DB/`), so the module is off by default, opt-in after granting Full Disk Access, and `doctor` explains. Default layout: before `wifi`.
@@ -487,7 +488,7 @@ Rules for every item: AppKit + Core Animation only, no new processes (except the
 - **Window:** a normal titled `NSWindow` (not a panel) laid out like spaceman's settings (decision 57): transparent title bar, a 220-pt sidebar on the deep ground, and a raised content panel inset 8 pt at radius 8. Opens at 860 × 580 (spaceman's smallest), resizable up to any size; cards stop at 720 wide and centre. AppKit only. Opened by the `settings` module, the right-click menu, or `rebar settings`. Runs in its own `rebar settings` process that exits when the window closes (decision 56), so the bar's memory never grows from it.
 - **Grammar (from `spaceman:docs/design-system.md`):** one text rail and one control rail; titled cards of 48-pt rows (60 with a description), inset hairline separators, no row hover; section gap 24, label gap 8; type 14 / 13 / 12 / 11 in one regular weight, hierarchy by size and colour; OpenCode v2 neutrals (`SettingsPalette`); sentence case; one line per control, no intro paragraphs, a caption only where a thing needs saying once. Labels are words ("In use", "Plugged in"), never raw config values. Tokens live in `SettingsStyle.swift`; a new size is a new token.
 - **Pages:**
-  - *General:* theme (OpenCode / System / Carbonfox / custom), appearance (Auto / Dark / Light), launch at login (`rebar service`), the config file (Show in Finder, Open), and a Status card of `rebar doctor`'s checks with status dots.
+  - *General:* theme (a tile per theme with a live preview: OpenCode / System / custom), appearance (Auto / Dark / Light), launch at login (`rebar service`), the config file (Show in Finder, Open), and a Status card of `rebar doctor`'s checks with status dots.
   - *Bar:* style, height, blur, displays, notch; spacing (edge padding, between modules); text (font, size, weight, icon size); pills (height, corner radius, inner padding, border).
   - *Layout:* a card per side (left / center / right); drag modules to reorder or move them between sides, × removes, "Add module…" adds one not in the bar. Module names and icons, not config keys.
   - *Modules:* one card per module with the settings people change, in bar order; modules not in the bar follow, marked. Per-module colours, fonts, icons, glyphs and click actions are config.toml-only (said once in a caption).

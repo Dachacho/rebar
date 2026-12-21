@@ -10,13 +10,12 @@ enum CpuModule: BarModuleRenderer {
 
         let style = ModuleSupport.style(common: cfg.common, ctx: context, muted: true)
         let value = String(Int(percent.rounded()))
-        let label = ModuleSupport.fill(cfg.format, ["value": value])
 
         var elements: [RenderElement] = []
         if let icon = ModuleSupport.icon(common: cfg.common, defaultSymbol: nil, style: style) {
             elements.append(icon)
         }
-        elements.append(ModuleSupport.text(label, style: style))
+        elements += ModuleSupport.reading(cfg.format, value: value, style: style, common: cfg.common, ctx: context)
         return ModuleSupport.wrap(elements, style: style, ctx: context)
     }
 }

@@ -10,6 +10,7 @@ struct SnapshotRequest: Sendable {
     let appearance: ColorAppearance?
     let delay: TimeInterval
     let simulateNotch: Bool
+    var popups = false
 }
 
 @MainActor
@@ -24,6 +25,7 @@ enum Snapshot {
         var appearance: ColorAppearance?
         var delay: TimeInterval = 1.5
         var simulateNotch = false
+        var popups = false
         var iterator = args.makeIterator()
         while let arg = iterator.next() {
             switch arg {
@@ -39,22 +41,26 @@ enum Snapshot {
                 delay = value
             case "--notch":
                 simulateNotch = true
+            case "--popups":
+                popups = true
             default:
                 return CLIUsage.error("unknown snapshot option '\(arg)'")
             }
         }
         request = SnapshotRequest(
-            directory: directory, appearance: appearance, delay: delay, simulateNotch: simulateNotch
+            directory: directory, appearance: appearance, delay: delay, simulateNotch: simulateNotch, popups: popups
         )
         runBar()
     }
 
     /// Waits for sources to settle, re-renders, writes the PNGs and exits the process.
-    static func schedule(_ request: SnapshotRequest, renderer: BarRenderer, rerender: @escaping @MainActor () -> Void) {
+    static func schedule(_ request: SnapshotRequest, renderer: BarRenderer, popupHost: PopupHost, rerender: @escaping @MainActor () -> Void) {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(request.delay))
             rerender()
-            exit(write(renderer.snapshotImages(), request: request))
+            var status = write(renderer.snapshotImages(), request: request)
+            if request.popups { status = max(status, await PopupSnapshot.write(popupHost, to: request.directory)) }
+            exit(status)
         }
     }
 
@@ -143,7 +149,7 @@ enum Snapshot {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
-    private static func save(_ image: CGImage, to url: URL) -> Bool {
+    static func save(_ image: CGImage, to url: URL) -> Bool {
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
             return false
         }

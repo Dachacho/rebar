@@ -130,23 +130,12 @@ struct ThemeOverrides: Sendable, Equatable {
     var danger: ColorPair?
 }
 
-/// Built-in presets may also override `[bar]` / `[pill]` defaults (e.g. carbonfox).
+/// Built-in presets may also override `[bar]` / `[pill]` defaults (e.g. `system` geometry).
 struct ThemeStyleOverrides: Sendable, Equatable {
-    var font: String?
-    var fontWeight: FontWeight?
-    var pillRadius: Double?
-    var barStyle: BarStyle?
     var barHeight: Double?
     var barPadding: Double?
-    var barGap: Double?
-    var fontSize: Double?
     var iconSize: Double?
     var pillHeight: Double?
-    var pillPaddingX: Double?
-    /// Weight of the front app name; `nil` uses the bar weight.
-    var emphasisWeight: FontWeight?
-    /// Always render dark (an always-dark flavour, like Anomaly's HUDs).
-    var forceDark: Bool = false
 }
 
 struct ResolvedTheme: Sendable, Equatable {

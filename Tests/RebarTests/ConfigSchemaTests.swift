@@ -135,7 +135,7 @@ private func invalidSchemaAssignments(for key: ConfigKey) -> [String] {
             #expect(key.defaultValue == nil)
         }
     }
-    #expect(ConfigSchema.builtInThemes == ["system", "opencode", "carbonfox"])
+    #expect(ConfigSchema.builtInThemes == ["opencode", "system"])
     #expect(ConfigSchema.rootTableNames.isSuperset(of: ["bar", "pill", "layout", "modules", "themes"]))
 }
 

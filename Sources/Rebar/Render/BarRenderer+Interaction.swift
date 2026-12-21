@@ -76,7 +76,7 @@ extension BarRenderer {
     }
 
     func pillHit(display: DisplayInfo, region: BarHitRegion, module: String) -> BarPillHit? {
-        guard let entry = entries[display.uuid], let resolved else { return nil }
+        guard let entry = entries[display.uuid] else { return nil }
         let barRect = entry.panel.frame
         let local = region.rect
         let moduleRect = CGRect(
@@ -204,7 +204,7 @@ extension BarRenderer {
                 if chipAction != .none {
                     chipRegions.append(BarHitRegion(
                         kind: .workspaceChip(id: marker.id),
-                        rect: rect,
+                        rect: marker.isActive ? rect : Self.padded(rect, gap: Self.chipGap),
                         action: chipAction,
                         workspaceID: marker.id,
                         hoverModules: []
@@ -216,7 +216,7 @@ extension BarRenderer {
                 .first(where: { $0 != .none }) {
                 pillRegions.append(BarHitRegion(
                     kind: .module(modules),
-                    rect: item.frame,
+                    rect: bar.style == .pills ? item.frame : Self.padded(item.frame, gap: bar.gap),
                     action: action,
                     workspaceID: nil,
                     hoverModules: Set(modules)
@@ -266,6 +266,12 @@ extension BarRenderer {
         capsule.cornerRadius = CGFloat(pill.radius)
         capsule.borderWidth = 1 / CGFloat(max(scale, 1))
         capsule.borderColor = interactionCGColor(tokens.pillRim.resolve(appearance))
+        // A short drop lifts an opaque capsule; under a translucent one it would show through.
+        let raised = tokens.pillBgSelected.resolve(appearance).a >= 1
+        capsule.shadowColor = CGColor.black
+        capsule.shadowOpacity = raised ? (appearance == .dark ? 0.4 : 0.12) : 0
+        capsule.shadowRadius = 1
+        capsule.shadowOffset = CGSize(width: 0, height: -0.5)
 
         guard let target else {
             capsule.isHidden = true
@@ -307,6 +313,15 @@ extension BarRenderer {
             let key = animation.keyPath == "position" ? "capsulePosition" : "capsuleBounds"
             capsule.add(animation, forKey: key)
         }
+    }
+
+    /// Space between two workspace digits (decision 33).
+    static let chipGap = 12.0
+
+    /// Widens a hover/click target into the empty gap beside it (never past the middle), so
+    /// the highlight has the active capsule's 6 pt inset instead of touching the text.
+    static func padded(_ rect: CGRect, gap: Double) -> CGRect {
+        rect.insetBy(dx: -max(0, min(6, gap / 2)), dy: 0)
     }
 
     private static func flatten(_ elements: [LaidOutElement]) -> [LaidOutElement] {

@@ -10,6 +10,8 @@ struct RenderElement: Sendable, Equatable {
         case glyph(String, font: ResolvedFont, color: ColorPair)
         case appIcon(pid: Int32, size: Double)
         case dot(size: Double, color: ColorPair)
+        /// Battery gauge filled to the exact level (0–1), with a bolt while charging.
+        case battery(level: Double, charging: Bool, size: Double, color: ColorPair, fill: ColorPair)
         case space(Double)
         /// A run of elements drawn over its own rounded background (e.g. active workspace).
         case chip([RenderElement], background: ColorPair?, cornerRadius: Double, paddingX: Double)

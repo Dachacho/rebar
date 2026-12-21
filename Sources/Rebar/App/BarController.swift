@@ -110,7 +110,7 @@ final class BarController {
         ticker.addHandler { [weak self] in self?.tick() ?? 3600 }
         ticker.start()
         store.startWatching()
-        if let snapshot { Snapshot.schedule(snapshot, renderer: renderer) { [weak self] in self?.renderAll() } }
+        if let snapshot { Snapshot.schedule(snapshot, renderer: renderer, popupHost: popupHost) { [weak self] in self?.renderAll() } }
         Log.app.info("rebar started pid \(getpid(), privacy: .public), \(self.displays.count, privacy: .public) display(s)")
     }
 
@@ -217,7 +217,6 @@ final class BarController {
     // MARK: - Rendering
 
     func resolvedAppearance() -> ColorAppearance {
-        if store.resolved.theme.styleOverrides?.forceDark == true { return .dark }
         if let forced = Snapshot.request?.appearance { return forced }
         switch store.config.appearance {
         case .dark: return .dark

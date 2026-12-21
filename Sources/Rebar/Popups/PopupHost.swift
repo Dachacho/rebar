@@ -18,8 +18,8 @@ final class PopupHost {
     private var contentView: PopupContentView?
     private var anchor: PopupAnchor?
     private var scale: Double = 2
-    private var resolved: ResolvedConfig?
-    private var appearance: ColorAppearance = .dark
+    private(set) var resolved: ResolvedConfig?
+    private(set) var appearance: ColorAppearance = .dark
     private var calendarMonth: Date?
     private var nextRefresh: Date?
 
@@ -83,10 +83,8 @@ final class PopupHost {
         self.nextRefresh = now.addingTimeInterval(built.warmingUp ? 0.2 : 2.0)
 
         installMonitors()
-        panel.setFrame(targetFrame, display: false)
-        panel.orderFrontRegardless()
+        panel.present(at: targetFrame, reduceMotion: Motion.reduceMotion)
         panel.makeKey() // non-activating panel: receives Escape without activating rebar
-        view.playOpenAnimation(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     /// Closes instantly and releases the panel, content view and event monitors.
@@ -135,7 +133,10 @@ final class PopupHost {
         let layout = makeLayout(built.document, resolved: resolved)
         let frame = PopupGeometry.frame(size: layout.size, anchor: anchor)
         guard let panel, let contentView else { close(); return }
-        if panel.frame != frame { panel.setFrame(frame, display: true) }
+        if panel.frame.size != frame.size || panel.alphaValue == 1, panel.frame != frame {
+            panel.setFrame(frame, display: true)
+            panel.invalidateShadow()
+        }
         if contentView.frame.size != layout.size {
             contentView.frame = CGRect(origin: .zero, size: layout.size)
         }
@@ -166,6 +167,14 @@ final class PopupHost {
             ) else { return nil }
             return (PopupDocuments.battery(detail), false)
         }
+    }
+
+    /// Lays out one popup with live data for `rebar snapshot --popups`; opens no window.
+    func snapshotLayout(_ kind: PopupKind, now: Date) -> PopupLayout? {
+        guard let resolved else { return nil }
+        self.kind = kind
+        defer { resetState() }
+        return buildDocument(now: now).map { makeLayout($0.document, resolved: resolved) }
     }
 
     private func makeLayout(_ document: PopupDocument, resolved: ResolvedConfig) -> PopupLayout {

@@ -251,7 +251,7 @@ struct ConfigDecoder {
         }
         if !ConfigSchema.builtInThemes.contains(config.theme), config.themes[config.theme] == nil {
             let position = table.entries["theme"].map { keyPosition(table, "theme", fallback: $0.position) } ?? rootFallback
-            throw fail("unknown theme '\(config.theme)' (expected system, opencode, carbonfox, or a declared [themes.<name>] table)", position)
+            throw fail("unknown theme '\(config.theme)' (expected opencode, system, or a declared [themes.<name>] table)", position)
         }
         return config
     }

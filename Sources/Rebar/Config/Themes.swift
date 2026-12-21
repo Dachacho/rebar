@@ -106,69 +106,34 @@ private enum ThemePalette {
         danger: pair("#fc9382", "#7f1f29")
     )
 
-    /// macOS menu bar look: system blur (`bar.blur`) with no tint, AppKit label opacities.
+    /// macOS menu bar look: system blur (`bar.blur`) with no tint, near-full label ink like
+    /// Apple's own status items, monochrome lit selection.
     static let system = ThemeTokens(
         barBg: pair("#00000000"),
         barBorder: pair("#00000000"),
         pillBg: pair("#ffffff1a", "#0000000f"),
-        pillBgSelected: pair("#ffffff26", "#0000001a"),
-        pillRim: pair("#00000000"),
-        pillBorder: pair("#ffffff1f", "#0000001f"),
-        text: pair("#ffffff", "#000000e0"),
-        textMuted: pair("#ffffffb3", "#000000a6"),
-        textFaint: pair("#ffffff8c", "#0000008c"),
-        accent: pair("#0a84ff", "#007aff"),
-        accentText: pair("#ffffff", "#000000e0"),
+        pillBgSelected: pair("#ffffff2e", "#0000001c"),
+        pillRim: pair("#ffffff1f", "#00000014"),
+        pillBorder: pair("#ffffff24", "#0000001f"),
+        text: pair("#ffffff", "#000000e6"),
+        textMuted: pair("#ffffffd9", "#000000bf"),
+        textFaint: pair("#ffffff99", "#00000099"),
+        // Apple blue, deepened so white 13 pt text on it clears 4.5:1 (today in the calendar).
+        accent: pair("#0a6ee8"),
+        accentText: pair("#ffffff", "#000000e6"),
         onAccent: pair("#ffffff"),
-        success: pair("#30d158", "#248a3d"),
-        warning: pair("#ff9f0a", "#c93400"),
+        success: pair("#30d158", "#1f7a34"),
+        warning: pair("#ffb340", "#a34700"),
         // Apple red lifted/deepened so small text clears 4.5:1 on the blur and error capsule.
         danger: pair("#ff8a82", "#c4000f")
     )
 
-    /// Old SketchyBar look; an always-dark flavour (`forceDark`), like Anomaly's HUDs.
-    static let carbonfox = ThemeTokens(
-        barBg: pair("#161616ee"),
-        barBorder: pair("#ffffff1a"),
-        pillBg: pair("#282828"),
-        pillBgSelected: pair("#3a3a3a"),
-        pillRim: pair("#ffffff1f"),
-        pillBorder: pair("#ffffff1a"),
-        text: pair("#f2f4f8"),
-        textMuted: pair("#a6a6a6"),
-        textFaint: pair("#949494"),
-        accent: pair("#78a9ff"),
-        accentText: pair("#78a9ff"),
-        onAccent: pair("#161616"),
-        success: pair("#25be6a"),
-        warning: pair("#f2cf76"),
-        danger: pair("#f2639f")
-    )
-
-    /// The native look keeps menu bar geometry: 22 pt bar, 18 pt capsule, regular weight.
+    /// The native look keeps menu bar geometry: 24 pt bar, 20 pt capsule.
     static let systemStyle = ThemeStyleOverrides(
-        fontWeight: .regular,
-        barHeight: 22,
+        barHeight: 24,
         barPadding: 12,
-        iconSize: 14,
-        pillHeight: 18
-    )
-
-    /// Keeps the old SketchyBar sizes (36 pt bar, 13 pt bold Nerd Font).
-    static let carbonfoxStyle = ThemeStyleOverrides(
-        font: "JetBrainsMono Nerd Font",
-        fontWeight: .bold,
-        pillRadius: 5,
-        barStyle: .solid,
-        barHeight: 36,
-        barPadding: 8,
-        barGap: 4,
-        fontSize: 13,
-        iconSize: 13,
-        pillHeight: 24,
-        pillPaddingX: 8,
-        emphasisWeight: .bold,
-        forceDark: true
+        iconSize: 15,
+        pillHeight: 20
     )
 
     static func apply(_ overrides: ThemeOverrides?, to base: ThemeTokens) -> ThemeTokens {
@@ -202,7 +167,6 @@ enum ThemeResolver {
         let base: ThemeTokens
         let styleOverrides: ThemeStyleOverrides?
         switch config.theme {
-        case "carbonfox": (base, styleOverrides) = (ThemePalette.carbonfox, ThemePalette.carbonfoxStyle)
         case "system": (base, styleOverrides) = (ThemePalette.system, ThemePalette.systemStyle)
         default: (base, styleOverrides) = (ThemePalette.opencode, nil)
         }
@@ -214,17 +178,15 @@ enum ThemeResolver {
         if let style = styleOverrides {
             let defaultBar = BarConfig()
             let defaultPill = PillConfig()
-            if bar.style == defaultBar.style, let value = style.barStyle { bar.style = value }
-            if bar.font == defaultBar.font, let value = style.font { bar.font = value }
-            if bar.fontWeight == defaultBar.fontWeight, let value = style.fontWeight { bar.fontWeight = value }
-            if pill.radius == defaultPill.radius, let value = style.pillRadius { pill.radius = value }
             if bar.height == defaultBar.height, let value = style.barHeight { bar.height = value }
             if bar.padding == defaultBar.padding, let value = style.barPadding { bar.padding = value }
-            if bar.gap == defaultBar.gap, let value = style.barGap { bar.gap = value }
-            if bar.fontSize == defaultBar.fontSize, let value = style.fontSize { bar.fontSize = value }
             if bar.iconSize == defaultBar.iconSize, let value = style.iconSize { bar.iconSize = value }
             if pill.height == defaultPill.height, let value = style.pillHeight { pill.height = value }
-            if pill.paddingX == defaultPill.paddingX, let value = style.pillPaddingX { pill.paddingX = value }
+        }
+        // Boxes need air around their text; an unset padding would glue the fill to the glyphs.
+        if bar.style == .pills {
+            if pill.paddingX == PillConfig().paddingX { pill.paddingX = 8 }
+            if bar.gap == BarConfig().gap { bar.gap = 8 }
         }
         return ResolvedConfig(config: config, bar: bar, pill: pill, theme: theme)
     }

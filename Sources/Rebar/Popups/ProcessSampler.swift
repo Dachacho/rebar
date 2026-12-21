@@ -30,7 +30,8 @@ final class ProcessSampler {
         let nanoseconds = elapsed * 1_000_000_000
         for (pid, total) in current {
             guard let previous = previousTicks[pid] else { continue }
-            let delta = total &- previous
+            // `pti_total_*` are Mach ticks, not nanoseconds (125/3 ns each on Apple Silicon).
+            let delta = BarProcess.ticksToNanoseconds(total &- previous)
             let percent = Double(delta) / nanoseconds * 100
             if percent.isFinite, percent > 0 {
                 values.append((pid, percent))

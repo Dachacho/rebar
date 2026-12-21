@@ -4,16 +4,25 @@ import Foundation
 /// Shared popup geometry and motion constants (SPEC §14.5).
 enum PopupMetrics {
     static let defaultWidth: Double = 280
-    static let padding: Double = 12
+    static let padding: Double = 14
     static let rowHeight: Double = 22
     static let sectionTitleHeight: Double = 18
-    static let sectionSpacing: Double = 10
+    /// Between sections; a hairline sits in the middle.
+    static let sectionSpacing: Double = 17
+    static let headerHeight: Double = 44
+    static let meterGap: Double = 8
+    static let meterHeight: Double = 6
+    static let rowMeterWidth: Double = 40
+    static let rowMeterHeight: Double = 4
+    static let valueColumnWidth: Double = 72
+    static let swatchSize: Double = 7
+    static let swatchGap: Double = 7
+    static let headlineFontSize: Double = 24
     static let calendarHeaderHeight: Double = 28
     static let weekdayHeight: Double = 18
-    static let calendarRowHeight: Double = 24
-    static let footerTopGap: Double = 8
+    static let calendarRowHeight: Double = 26
     static let footerHeight: Double = 24
-    static let cornerRadius: Double = 10
+    static let cornerRadius: Double = 12
     static let borderWidth: Double = 1
     static let screenMargin: Double = 8
     static let barGap: Double = 6
@@ -23,10 +32,6 @@ enum PopupMetrics {
     static let capsuleWidth: Double = 24
     static let capsuleHeight: Double = 22
     static let capsuleRadius: Double = 6
-    static let shadowRadius: Double = 16
-    static let shadowOffsetY: Double = 4
-    static let shadowDarkOpacity: Float = 0.20
-    static let shadowLightOpacity: Float = 0.10
     static let openDuration: Double = 0.15
     static let dropDistance: Double = 4
 }

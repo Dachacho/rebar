@@ -9,26 +9,26 @@ enum PopupDocuments {
     // MARK: - CPU
 
     static func cpu(_ detail: CpuDetail) -> PopupDocument {
-        let usage = PopupSection(title: "CPU", rows: [
-            PopupRow(label: "User", value: percent(detail.userPercent, decimals: 1)),
-            PopupRow(label: "System", value: percent(detail.systemPercent, decimals: 1)),
-            PopupRow(label: "Idle", value: percent(detail.idlePercent, decimals: 1)),
-        ])
-        let load = PopupSection(title: "Load average", rows: [
-            PopupRow(label: "1 min", value: fixed(detail.load1, decimals: 2)),
-            PopupRow(label: "5 min", value: fixed(detail.load5, decimals: 2)),
-            PopupRow(label: "15 min", value: fixed(detail.load15, decimals: 2)),
-        ])
-        let thermal = PopupSection(title: "Thermal", rows: [
-            PopupRow(label: "State", value: detail.thermal.label),
+        let busy = detail.userPercent.flatMap { user in detail.systemPercent.map { user + $0 } }
+        let header = PopupHeader(
+            title: "CPU", value: percent(busy, decimals: 0), detail: "in use",
+            segments: [
+                .init(fraction: (detail.userPercent ?? 0) / 100, role: .accent),
+                .init(fraction: (detail.systemPercent ?? 0) / 100, role: .faint),
+            ]
+        )
+        let usage = PopupSection(rows: [
+            PopupRow(label: "User", value: percent(detail.userPercent, decimals: 1), swatch: .accent),
+            PopupRow(label: "System", value: percent(detail.systemPercent, decimals: 1), swatch: .faint),
+            PopupRow(label: "Load", value: [detail.load1, detail.load5, detail.load15]
+                .map { fixed($0, decimals: 2) }.joined(separator: "  ")),
+            PopupRow(label: "Thermal", value: detail.thermal.label, valueRole: detail.thermal.role),
         ])
         let processes = PopupSection(title: "Top processes", rows: processRows(detail.topProcesses, warmingUp: detail.warmingUp) { usage in
             percent(usage.value, decimals: 1)
         })
         return PopupDocument(
-            width: defaultWidth,
-            sections: [usage, load, thermal, processes],
-            calendar: nil,
+            width: defaultWidth, header: header, sections: [usage, processes],
             footer: PopupFooter(title: "Activity Monitor", action: .openActivityMonitor)
         )
     }
@@ -36,42 +36,56 @@ enum PopupDocuments {
     // MARK: - RAM
 
     static func ram(_ detail: RamDetail) -> PopupDocument {
-        let usedPercent = detail.totalBytes > 0
-            ? Double(detail.usedBytes) / Double(detail.totalBytes) * 100
-            : 0
-        let swap: String
-        if detail.swapTotalBytes == 0 {
-            swap = "Off"
-        } else {
-            swap = "\(formatBytes(detail.swapUsedBytes)) of \(formatBytes(detail.swapTotalBytes))"
-        }
-        let memory = PopupSection(title: "Memory", rows: [
-            PopupRow(label: "Used", value: "\(formatBytes(detail.usedBytes)) (\(fixed(usedPercent, decimals: 0))%)"),
-            PopupRow(label: "Compressed", value: formatBytes(detail.compressedBytes)),
+        let total = Double(max(detail.totalBytes, 1))
+        let used = Double(detail.usedBytes) / total
+        let compressed = min(Double(detail.compressedBytes) / total, used)
+        let swap = detail.swapTotalBytes == 0
+            ? "Off"
+            : "\(formatBytes(detail.swapUsedBytes)) of \(formatBytes(detail.swapTotalBytes))"
+        let header = PopupHeader(
+            title: "Memory", value: "\(fixed(used * 100, decimals: 0))%",
+            detail: "\(formatBytes(detail.usedBytes)) of \(formatBytes(detail.totalBytes))",
+            segments: [
+                .init(fraction: used - compressed, role: .accent),
+                .init(fraction: compressed, role: .faint),
+            ]
+        )
+        let memory = PopupSection(rows: [
+            PopupRow(label: "Apps and system", value: formatBytes(detail.usedBytes - min(detail.compressedBytes, detail.usedBytes)), swatch: .accent),
+            PopupRow(label: "Compressed", value: formatBytes(detail.compressedBytes), swatch: .faint),
             PopupRow(label: "Swap", value: swap),
             PopupRow(label: "Pressure", value: detail.pressure.label, valueRole: detail.pressure.role),
         ])
         let processes = PopupSection(title: "Top processes", rows: processRows(detail.topProcesses, warmingUp: false) { usage in
             formatBytes(UInt64(max(0, usage.value)))
         })
-        return PopupDocument(width: defaultWidth, sections: [memory, processes], calendar: nil, footer: nil)
+        return PopupDocument(
+            width: defaultWidth, header: header, sections: [memory, processes],
+            footer: PopupFooter(title: "Activity Monitor", action: .openActivityMonitor)
+        )
     }
 
     // MARK: - Battery
 
     static func battery(_ detail: BatteryDetail) -> PopupDocument {
         let role = batteryPercentRole(detail)
-        let battery = PopupSection(title: "Battery", rows: [
-            PopupRow(label: "Percent", value: "\(Int(detail.percent.rounded()))%", valueRole: role),
-            PopupRow(label: "State", value: detail.state.label),
-            PopupRow(label: "Time remaining", value: detail.timeRemaining ?? "—"),
+        let header = PopupHeader(
+            title: "Battery", value: "\(Int(detail.percent.rounded()))%", valueRole: role,
+            detail: detail.state.label,
+            segments: [.init(
+                fraction: detail.percent / 100,
+                role: detail.state == .charging ? .success : (role == .text ? .accent : role)
+            )]
+        )
+        let rows = PopupSection(rows: [
+            PopupRow(label: detail.state == .charging ? "Time to full" : "Time remaining", value: detail.timeRemaining ?? "—"),
             PopupRow(label: "Power source", value: detail.powerSource),
         ])
         let health = PopupSection(title: "Health", rows: [
             PopupRow(label: "Cycle count", value: detail.cycleCount.map(String.init) ?? "—"),
             PopupRow(label: "Condition", value: detail.condition ?? "—"),
         ])
-        return PopupDocument(width: defaultWidth, sections: [battery, health], calendar: nil, footer: nil)
+        return PopupDocument(width: defaultWidth, header: header, sections: [rows, health])
     }
 
     /// `danger` below `critical_threshold`, `warning` below `low_threshold`; charging
@@ -97,8 +111,12 @@ enum PopupDocuments {
         if top.isEmpty {
             return [PopupRow(label: "None", value: "—")]
         }
+        let largest = top.map(\.value).max() ?? 0
         return top.map { item in
-            PopupRow(label: ModuleSupport.truncate(item.name, maxChars: maxProcessName), value: value(item))
+            PopupRow(
+                label: ModuleSupport.truncate(item.name, maxChars: maxProcessName), value: value(item), labelRole: .text,
+                fraction: largest > 0 ? max(0, item.value) / largest : 0
+            )
         }
     }
 

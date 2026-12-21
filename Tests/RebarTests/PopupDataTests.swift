@@ -23,14 +23,14 @@ import Testing
         warmingUp: false
     )
     let document = PopupDocuments.cpu(detail)
-    #expect(document.sections.map(\.title) == ["CPU", "Load average", "Thermal", "Top processes"])
-    #expect(document.sections[0].rows.map(\.label) == ["User", "System", "Idle"])
-    #expect(document.sections[0].rows.map(\.value) == ["12.5%", "3.2%", "84.3%"])
-    #expect(document.sections[1].rows.map(\.value) == ["1.50", "2.25", "3.00"])
-    #expect(document.sections[2].rows.first?.value == "Fair")
-    #expect(document.sections[3].rows.count == 5)
-    #expect(document.sections[3].rows.first?.label == "WindowServer")
-    #expect(document.sections[3].rows.first?.value == "12.3%")
+    #expect(document.sections.map(\.title) == [nil, "Top processes"])
+    #expect(document.sections[0].rows.map(\.label) == ["User", "System", "Load", "Thermal"])
+    #expect(document.sections[0].rows.map(\.value) == ["12.5%", "3.2%", "1.50  2.25  3.00", "Fair"])
+    #expect(document.header?.value == "16%")
+    #expect(document.sections[1].rows.first?.fraction == 1)
+    #expect(document.sections[1].rows.count == 5)
+    #expect(document.sections[1].rows.first?.label == "WindowServer")
+    #expect(document.sections[1].rows.first?.value == "12.3%")
     #expect(document.footer == PopupFooter(title: "Activity Monitor", action: .openActivityMonitor))
 
     let warming = CpuDetail(
@@ -39,8 +39,8 @@ import Testing
         topProcesses: [], warmingUp: true
     )
     let warmingDoc = PopupDocuments.cpu(warming)
-    #expect(warmingDoc.sections[0].rows.map(\.value) == ["—", "—", "—"])
-    #expect(warmingDoc.sections[3].rows.first?.label == "Sampling…")
+    #expect(warmingDoc.sections[0].rows.prefix(2).map(\.value) == ["—", "—"])
+    #expect(warmingDoc.sections[1].rows.first?.label == "Sampling…")
 }
 
 @Test func ramPopupDocumentFormattingAndPressureRoles() {
@@ -57,15 +57,17 @@ import Testing
         ]
     )
     let document = PopupDocuments.ram(detail)
-    #expect(document.sections.map(\.title) == ["Memory", "Top processes"])
-    #expect(document.sections[0].rows.map(\.label) == ["Used", "Compressed", "Swap", "Pressure"])
-    #expect(document.sections[0].rows[0].value == "12.0 GB (75%)")
+    #expect(document.sections.map(\.title) == [nil, "Top processes"])
+    #expect(document.sections[0].rows.map(\.label) == ["Apps and system", "Compressed", "Swap", "Pressure"])
+    #expect(document.header?.value == "75%")
+    #expect(document.header?.detail == "12.0 GB of 16.0 GB")
+    #expect(document.sections[0].rows[0].value == "10.5 GB")
     #expect(document.sections[0].rows[1].value == "1.5 GB")
     #expect(document.sections[0].rows[2].value == "512.0 MB of 2.0 GB")
     #expect(document.sections[0].rows[3].value == "Warning")
     #expect(document.sections[0].rows[3].valueRole == .warning)
     #expect(document.sections[1].rows.first?.value == "2.5 GB")
-    #expect(document.footer == nil)
+    #expect(document.footer?.action == .openActivityMonitor)
 
     #expect(PopupDocuments.formatBytes(0) == "0 B")
     #expect(PopupDocuments.formatBytes(1023) == "1023 B")
@@ -93,10 +95,12 @@ import Testing
         criticalThreshold: 10
     )
     let normal = PopupDocuments.battery(detail)
-    #expect(normal.sections.map(\.title) == ["Battery", "Health"])
-    #expect(normal.sections[0].rows.map(\.label) == ["Percent", "State", "Time remaining", "Power source"])
-    #expect(normal.sections[0].rows.map(\.value) == ["55%", "On battery", "2 h 15 m", "Battery"])
-    #expect(normal.sections[0].rows[0].valueRole == .text)
+    #expect(normal.sections.map(\.title) == [nil, "Health"])
+    #expect(normal.sections[0].rows.map(\.label) == ["Time remaining", "Power source"])
+    #expect(normal.sections[0].rows.map(\.value) == ["2 h 15 m", "Battery"])
+    #expect(normal.header?.value == "55%")
+    #expect(normal.header?.detail == "On battery")
+    #expect(normal.header?.valueRole == .text)
     #expect(normal.sections[1].rows.map(\.value) == ["328", "Normal"])
 
     detail.percent = 15
@@ -106,15 +110,15 @@ import Testing
     detail.percent = 5
     detail.state = .charging
     #expect(PopupDocuments.batteryPercentRole(detail) == .text)
-    #expect(PopupDocuments.battery(detail).sections[0].rows[1].value == "Charging")
+    #expect(PopupDocuments.battery(detail).header?.detail == "Charging")
     detail.state = .full
-    #expect(PopupDocuments.battery(detail).sections[0].rows[1].value == "Full")
+    #expect(PopupDocuments.battery(detail).header?.detail == "Full")
     detail.state = .onBattery
     detail.timeRemaining = nil
     detail.cycleCount = nil
     detail.condition = nil
     let missing = PopupDocuments.battery(detail)
-    #expect(missing.sections[0].rows[2].value == "—")
+    #expect(missing.sections[0].rows[0].value == "—")
     #expect(missing.sections[1].rows.map(\.value) == ["—", "—"])
 }
 

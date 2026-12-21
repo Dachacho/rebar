@@ -16,7 +16,12 @@ enum PopupColorRole: Sendable, Equatable {
     case muted
     case faint
     case accentText
+    /// Filled accent (today, a meter) and the ink on it.
+    case accent
+    case onAccent
     case pillBgSelected
+    case track
+    case separator
     case warning
     case danger
     case success
@@ -27,15 +32,36 @@ struct PopupRow: Sendable, Equatable {
     var value: String
     var labelRole: PopupColorRole = .muted
     var valueRole: PopupColorRole = .text
-    var tabular: Bool = true
+    /// Share of the largest row (0–1), drawn as a small bar before the value.
+    var fraction: Double?
+    /// Colour key dot before the label, matching a header meter segment.
+    var swatch: PopupColorRole?
 
-    init(label: String, value: String, labelRole: PopupColorRole = .muted, valueRole: PopupColorRole = .text, tabular: Bool = true) {
+    init(
+        label: String, value: String, labelRole: PopupColorRole = .muted, valueRole: PopupColorRole = .text,
+        fraction: Double? = nil, swatch: PopupColorRole? = nil
+    ) {
         self.label = label
         self.value = value
         self.labelRole = labelRole
         self.valueRole = valueRole
-        self.tabular = tabular
+        self.fraction = fraction
+        self.swatch = swatch
     }
+}
+
+/// The answer first: a quiet title, one big number with its context, and a meter.
+struct PopupHeader: Sendable, Equatable {
+    struct Segment: Sendable, Equatable {
+        var fraction: Double
+        var role: PopupColorRole
+    }
+
+    var title: String
+    var value: String
+    var valueRole: PopupColorRole = .text
+    var detail: String
+    var segments: [Segment]
 }
 
 struct PopupSection: Sendable, Equatable {
@@ -63,6 +89,7 @@ struct PopupFooter: Sendable, Equatable {
 struct CalendarDayModel: Sendable, Equatable {
     var day: Int
     var isToday: Bool
+    var isWeekend: Bool = false
 }
 
 struct CalendarMonthModel: Sendable, Equatable {
@@ -77,12 +104,14 @@ struct CalendarMonthModel: Sendable, Equatable {
 
 struct PopupDocument: Sendable, Equatable {
     var width: Double
+    var header: PopupHeader?
     var sections: [PopupSection]
     var calendar: CalendarMonthModel?
     var footer: PopupFooter?
 
-    init(width: Double = PopupMetrics.defaultWidth, sections: [PopupSection] = [], calendar: CalendarMonthModel? = nil, footer: PopupFooter? = nil) {
+    init(width: Double = PopupMetrics.defaultWidth, header: PopupHeader? = nil, sections: [PopupSection] = [], calendar: CalendarMonthModel? = nil, footer: PopupFooter? = nil) {
         self.width = width
+        self.header = header
         self.sections = sections
         self.calendar = calendar
         self.footer = footer
@@ -103,6 +132,14 @@ enum ThermalLevel: Sendable, Equatable {
         case .fair: return "Fair"
         case .serious: return "Serious"
         case .critical: return "Critical"
+        }
+    }
+
+    var role: PopupColorRole {
+        switch self {
+        case .nominal, .fair: return .text
+        case .serious: return .warning
+        case .critical: return .danger
         }
     }
 }

@@ -5,7 +5,7 @@ import Testing
 private let configSpecExample = """
 version = 1
 
-theme = "opencode"        # opencode (Anomaly) | system (macOS menu bar) | carbonfox | <name of a [themes.<name>] table>
+theme = "opencode"        # opencode (Anomaly) | system (macOS menu bar) | <name of a [themes.<name>] table>
 appearance = "auto"       # auto | dark | light
 
 [bar]
@@ -25,7 +25,7 @@ blur      = true          # system blur behind a solid bar, like the menu bar
 [pill]
 height    = 22
 radius    = 6               # OpenCode radius.md
-padding_x = 0
+padding_x = 0               # style = "pills" uses 8 (and bar.gap 8) until you set them
 border    = false
 
 # Order is left-to-right as drawn. A nested array = several modules sharing one pill.

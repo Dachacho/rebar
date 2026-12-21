@@ -15,7 +15,7 @@ enum ConfigSchema {
     static let rootTableNames: Set<String> = ["bar", "pill", "layout", "modules", "rules", "themes"]
 
     /// Built-in theme names; any other name must be declared under `[themes.<name>]`.
-    static let builtInThemes: [String] = ["system", "opencode", "carbonfox"]
+    static let builtInThemes: [String] = ["opencode", "system"]
 
     static func keys(in section: ConfigSection) -> [ConfigKey] {
         keys.filter { $0.section == section }
@@ -110,7 +110,7 @@ enum ConfigSchema {
             int("version", .root, \Config.version, default: 1, range: .exactly(1),
                 doc: "required config schema version (must be 1)"),
             string("theme", .root, \Config.theme, default: "opencode",
-                doc: "opencode (Anomaly) | system (macOS menu bar) | carbonfox | <name of a [themes.<name>] table>"),
+                doc: "opencode (Anomaly) | system (macOS menu bar) | <name of a [themes.<name>] table>"),
             enumeration("appearance", .root, \Config.appearance, default: .auto,
                 doc: "auto | dark | light"),
         ]

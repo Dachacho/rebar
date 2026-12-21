@@ -67,6 +67,12 @@ struct ElementPainter {
                 context.setFillColor(makeSlotCGColor(color.resolve(appearance)))
                 let rect = CGRect(x: item.contentX, y: centerY - size / 2, width: size, height: size)
                 context.fillEllipse(in: rect)
+            case let .battery(level: level, charging: charging, size: size, color: color, fill: fill):
+                BatteryGauge(size: size, scale: scale).draw(
+                    level: level, charging: charging,
+                    color: makeSlotCGColor(color.resolve(appearance)), fill: makeSlotCGColor(fill.resolve(appearance)),
+                    x: item.contentX, centerY: centerY, in: context
+                )
             case .space:
                 break
             case .chip:

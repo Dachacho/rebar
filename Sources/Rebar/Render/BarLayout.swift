@@ -98,6 +98,8 @@ enum BarLayout {
             return size
         case .dot(size: let size, color: _):
             return size
+        case .battery(level: _, charging: _, size: let size, color: _, fill: _):
+            return BatteryGauge.width(size: size)
         case .space(let value):
             return max(0, min(value, 100_000))
         case .chip(let children, background: _, cornerRadius: _, paddingX: let paddingX):
