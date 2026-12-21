@@ -236,7 +236,7 @@ Built-in Retina Display). Measured on the integrated v0.1.0 tree with the defaul
 | Spaceman switch → bar update | ≤ 50 ms signal, ≤ 1 s worst | event-driven fast path; not timed in bench | timestamped log in debug builds |
 | Process spawns in steady state | 0 | 0 direct children | `rebar bench --spawns 10` |
 | Cold start to first frame | < 150 ms | not timed in bench | `os_signpost` |
-| Settings window | own process ≤ 40 MB; bar keeps ≤ +0.5 MB after close | 21 MB settings process; bar +0.07–0.36 MB | `rebar bench --settings` |
+| Settings window | own process ≤ 40 MB; bar keeps ≤ +0.5 MB after close | 25.5–27.8 MB settings process; bar +0.00–0.20 MB | `rebar bench --settings` |
 
 **Commands used:** run from the repository root:
 

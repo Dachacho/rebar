@@ -68,107 +68,10 @@ final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
-/// Base for a scrolled settings section: a vertical stack laid out manually
-/// inside a flipped document view (no Auto Layout needed for the scroll host).
 @MainActor
 protocol SettingsSectionControl: AnyObject {
     func refreshFromModel()
     func setEditingEnabled(_ enabled: Bool)
-}
-
-@MainActor
-class SettingsSectionView: NSView, SettingsSectionControl {
-    let scrollView = NSScrollView()
-    let stack = NSStackView()
-    let documentView = FlippedView()
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = false
-        scrollView.borderType = .noBorder
-        documentView.autoresizingMask = [.width]
-        scrollView.documentView = documentView
-        addSubview(scrollView)
-
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
-        documentView.addSubview(stack)
-    }
-
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    override func layout() {
-        super.layout()
-        scrollView.frame = bounds
-        let contentWidth = max(480, bounds.width - 48)
-        stack.frame = NSRect(x: 0, y: 0, width: contentWidth, height: 0)
-        stack.layoutSubtreeIfNeeded()
-        let fitting = stack.fittingSize
-        let height = max(0, fitting.height)
-        stack.frame = NSRect(x: 24, y: 20, width: contentWidth, height: height)
-        documentView.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, height + 40))
-    }
-
-    func clearStack() {
-        for view in stack.arrangedSubviews {
-            stack.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
-    }
-
-    func addTitle(_ title: String) {
-        let label = NSTextField(labelWithString: title)
-        label.font = .boldSystemFont(ofSize: 13)
-        label.textColor = .labelColor
-        stack.addArrangedSubview(label)
-        stack.setCustomSpacing(10, after: label)
-    }
-
-    func addCaption(_ text: String) {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .systemFont(ofSize: 11)
-        label.textColor = .secondaryLabelColor
-        label.preferredMaxLayoutWidth = 460
-        stack.addArrangedSubview(label)
-    }
-
-    func addRow(title: String, control: NSView) {
-        let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 13)
-        label.textColor = .labelColor
-        label.alignment = .right
-        label.widthAnchor.constraint(equalToConstant: 180).isActive = true
-        let row = NSStackView(views: [label, control])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 10
-        stack.addArrangedSubview(row)
-    }
-
-    func addFullWidth(_ view: NSView) {
-        stack.addArrangedSubview(view)
-    }
-
-    /// Called after model changes (hand edit or another control) to sync values.
-    func refreshFromModel() {}
-
-    /// Disables interactive controls while the file is invalid (and re-enables on recovery).
-    func setEditingEnabled(_ enabled: Bool) {
-        SettingsControlState.setEnabled(enabled, in: self)
-    }
-
-    func finishLayout() {
-        needsLayout = true
-        if bounds.width > 0, bounds.height > 0 {
-            layoutSubtreeIfNeeded()
-        }
-    }
 }
 
 @MainActor

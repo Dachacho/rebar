@@ -1,117 +1,157 @@
 import AppKit
 import Foundation
 
-/// General section: login item, open/reveal config, doctor results, version.
+/// General: theme and appearance, launch at login, the config file, and a status card
+/// built from `rebar doctor`'s checks.
 @MainActor
-final class SettingsGeneralView: SettingsSectionView {
+final class SettingsGeneralPage: SettingsPage {
     private weak var model: SettingsConfigModel?
-    private let loginCheck = NSButton(checkboxWithTitle: "Start at login (LaunchAgent)", target: nil, action: nil)
-    private let doctorText = NSTextView()
-    private let doctorScroll = NSScrollView()
-    private let versionLabel = NSTextField(labelWithString: CLIConstants.versionLine)
-    private var targets: [AnyObject] = []
+    private let loginSwitch = NSSwitch()
+    private var themePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private var themeNames: [String] = []
+    private var statusCard: SettingsCard?
     private var doctorTask: Task<Void, Never>?
 
     init(model: SettingsConfigModel) {
         self.model = model
-        super.init(frame: .zero)
+        super.init(model: model, title: "General")
 
-        addTitle("General")
+        addSection("Look", rows: [
+            SettingsRow("Theme", control: makeThemePopup()),
+            SettingsRow("Appearance", control: binder.choice(
+                ["appearance"], [("auto", "Auto"), ("dark", "Dark"), ("light", "Light")], segmented: true
+            )),
+        ])
 
+        loginSwitch.controlSize = .small
         let loginTarget = ClosureTarget { [weak self] in self?.toggleLogin() }
-        targets.append(loginTarget)
-        loginCheck.target = loginTarget
-        loginCheck.action = #selector(ClosureTarget.fire)
-        addFullWidth(loginCheck)
+        binder.retain(loginTarget)
+        loginSwitch.target = loginTarget
+        loginSwitch.action = #selector(ClosureTarget.fire)
+        addSection("Startup", rows: [
+            SettingsRow("Launch at login", control: loginSwitch),
+        ])
 
-        let openButton = NSButton(title: "Open config file", target: nil, action: nil)
-        let revealButton = NSButton(title: "Reveal in Finder", target: nil, action: nil)
-        let openTarget = ClosureTarget {
-            NSWorkspace.shared.open(RebarPaths.configURL)
-        }
-        let revealTarget = ClosureTarget {
-            NSWorkspace.shared.activateFileViewerSelecting([RebarPaths.configURL])
-        }
-        targets.append(openTarget)
-        targets.append(revealTarget)
-        openButton.target = openTarget
-        openButton.action = #selector(ClosureTarget.fire)
-        revealButton.target = revealTarget
-        revealButton.action = #selector(ClosureTarget.fire)
-        openButton.bezelStyle = .rounded
-        revealButton.bezelStyle = .rounded
-        let fileRow = NSStackView(views: [openButton, revealButton])
-        fileRow.orientation = .horizontal
-        fileRow.spacing = 8
-        addFullWidth(fileRow)
+        let fileButtons = SettingsControlGroup([
+            binder.button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([RebarPaths.configURL]) },
+            binder.button("Open") { NSWorkspace.shared.open(RebarPaths.configURL) },
+        ])
+        addSection("Config file", rows: [
+            SettingsRow("config.toml", description: Self.displayPath(RebarPaths.configURL), control: fileButtons),
+        ])
+        addCaption("Every change here is written to config.toml and keeps your comments. Edits in the file show up here.")
 
-        addTitle("Doctor")
-        doctorScroll.borderType = .bezelBorder
-        doctorScroll.hasVerticalScroller = true
-        doctorScroll.translatesAutoresizingMaskIntoConstraints = false
-        doctorScroll.widthAnchor.constraint(equalToConstant: 460).isActive = true
-        doctorScroll.heightAnchor.constraint(equalToConstant: 150).isActive = true
-        doctorText.isEditable = false
-        doctorText.isSelectable = true
-        doctorText.drawsBackground = false
-        doctorText.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        doctorText.textColor = .labelColor
-        doctorText.autoresizingMask = [.width]
-        doctorText.textContainerInset = NSSize(width: 4, height: 4)
-        doctorScroll.documentView = doctorText
-        addFullWidth(doctorScroll)
-
-        let refreshButton = NSButton(title: "Refresh doctor", target: nil, action: nil)
-        refreshButton.bezelStyle = .rounded
-        let refreshTarget = ClosureTarget { [weak self] in self?.runDoctor() }
-        targets.append(refreshTarget)
-        refreshButton.target = refreshTarget
-        refreshButton.action = #selector(ClosureTarget.fire)
-        addFullWidth(refreshButton)
-
-        addTitle("Version")
-        versionLabel.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        addFullWidth(versionLabel)
-
-        refreshFromModel()
-        finishLayout()
+        statusCard = addSection("Status", rows: [SettingsRow("Checking…", control: nil)])
+        binder.onRefresh { [weak self] in self?.refreshDynamic() }
         runDoctor()
     }
 
-    required init?(coder: NSCoder) {
-        nil
-    }
+    required init?(coder: NSCoder) { nil }
 
     deinit {
         doctorTask?.cancel()
     }
 
-    private func toggleLogin() {
-        let wantOn = loginCheck.state == .on
-        let status = wantOn ? ServiceCommand.install() : ServiceCommand.uninstall()
-        if status != 0 {
-            loginCheck.state = FileManager.default.fileExists(atPath: RebarPaths.launchAgentURL.path) ? .on : .off
+    // MARK: - Theme
+
+    private func makeThemePopup() -> NSPopUpButton {
+        SettingsControlSize.fix(themePopup, width: SettingsMetrics.popupW, height: 24)
+        let target = ClosureTarget { [weak self] in
+            guard let self, self.themeNames.indices.contains(self.themePopup.indexOfSelectedItem) else { return }
+            self.model?.setString(["theme"], value: self.themeNames[self.themePopup.indexOfSelectedItem])
         }
-        refreshLoginState()
+        binder.retain(target)
+        themePopup.target = target
+        themePopup.action = #selector(ClosureTarget.fire)
+        return themePopup
     }
 
-    private func refreshLoginState() {
-        let installed = FileManager.default.fileExists(atPath: RebarPaths.launchAgentURL.path)
-        loginCheck.state = installed ? .on : .off
+    private func refreshDynamic() {
+        guard let model else { return }
+        let custom = model.config.themes.keys.filter { !ConfigSchema.builtInThemes.contains($0) }.sorted()
+        let names = ["opencode", "system", "carbonfox"] + custom
+        if names != themeNames {
+            themeNames = names
+            themePopup.removeAllItems()
+            themePopup.addItems(withTitles: names.map(Self.themeTitle))
+        }
+        if let index = themeNames.firstIndex(of: model.config.theme) { themePopup.selectItem(at: index) }
+        loginSwitch.state = FileManager.default.fileExists(atPath: RebarPaths.launchAgentURL.path) ? .on : .off
+    }
+
+    static func themeTitle(_ name: String) -> String {
+        switch name {
+        case "opencode": "OpenCode"
+        case "system": "System"
+        case "carbonfox": "Carbonfox"
+        default: name
+        }
+    }
+
+    // MARK: - Login and status
+
+    private func toggleLogin() {
+        _ = loginSwitch.state == .on ? ServiceCommand.install() : ServiceCommand.uninstall()
+        refreshDynamic()
     }
 
     private func runDoctor() {
         doctorTask?.cancel()
-        doctorText.string = "Running doctor…"
         doctorTask = Task { @MainActor [weak self] in
             let checks = await Task.detached(priority: .utility) { DoctorCommand.evaluate() }.value
             guard let self, !Task.isCancelled else { return }
-            self.doctorText.string = checks.map(\.line).joined(separator: "\n")
+            self.statusCard?.setRows(checks.map(Self.statusRow))
+            self.relayout()
         }
     }
 
-    override func refreshFromModel() {
-        refreshLoginState()
-        versionLabel.stringValue = CLIConstants.versionLine
+    private static func statusRow(_ check: DoctorCommand.Check) -> NSView {
+        SettingsRow(statusTitle(check.name), description: check.detail, control: SettingsStatusDot(check.status))
+    }
+
+    private static func statusTitle(_ name: String) -> String {
+        switch name {
+        case "config": "Config file"
+        case "spaceman": "Spaceman"
+        case "gaps.top": "Room for the bar"
+        case "menu bar auto-hide": "Menu bar auto-hide"
+        case "focus": "Focus"
+        case "memory": "Memory"
+        default: name.prefix(1).uppercased() + name.dropFirst()
+        }
+    }
+
+    static func displayPath(_ url: URL) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let directory = url.deletingLastPathComponent().path
+        return directory.hasPrefix(home) ? "~" + directory.dropFirst(home.count) : directory
+    }
+}
+
+/// A status dot (never clickable): success, warning or danger signal at `dot` size.
+@MainActor
+final class SettingsStatusDot: NSView {
+    private let status: DoctorCommand.Check.Status
+
+    init(_ status: DoctorCommand.Check.Status) {
+        self.status = status
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: SettingsMetrics.dot, height: SettingsMetrics.dot)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let color: NSColor = switch status {
+        case .ok: SettingsPalette.success
+        case .warn: SettingsPalette.warning
+        case .fail: SettingsPalette.danger
+        case .info: SettingsPalette.faint
+        }
+        color.setFill()
+        NSBezierPath(ovalIn: bounds).fill()
     }
 }

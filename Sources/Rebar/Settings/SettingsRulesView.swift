@@ -1,255 +1,197 @@
 import AppKit
 import Foundation
 
-/// Rules & privacy section: a list of `[[rules]]` entries with add/remove and detail editing.
+/// Rules: privacy mode, then `[[rules]]` as sentences ("On battery" → "Hides CPU, Memory"),
+/// each with Edit and ×. Edit opens the rule's own card below the list.
 @MainActor
-final class SettingsRulesView: SettingsSectionView, NSTableViewDataSource, NSTableViewDelegate {
+final class SettingsRulesPage: SettingsPage {
     private weak var model: SettingsConfigModel?
-    private let table = NSTableView()
-    private let scroll = NSScrollView()
-    private let addButton = NSButton(title: "Add rule", target: nil, action: nil)
-    private let removeButton = NSButton(title: "Remove", target: nil, action: nil)
-    private let powerPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let displayPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let privacyPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let appField = NSTextField(string: "")
-    private let hideField = NSTextField(string: "")
-    private let showField = NSTextField(string: "")
-    private let detailLabel = NSTextField(labelWithString: "Select a rule to edit it.")
-    private var targets: [AnyObject] = []
-    private var selectedIndex = -1
-    private var editingEnabled = true
-    private var updatingControls = false
+    private let privacySwitch = NSSwitch()
+    private var rulesCard: SettingsCard?
+    private var editorCard: SettingsCard?
+    private var editorLabel: NSTextField?
+    private var editing: Int?
+    private var updating = false
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-    }
+    private let power = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let display = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let privacy = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let app = NSTextField(string: "")
+    private let hide = NSTextField(string: "")
+    private let show = NSTextField(string: "")
 
-    convenience init(model: SettingsConfigModel) {
-        self.init(frame: .zero)
+    private static let powers: [(String?, String)] = [(nil, "Any"), ("battery", "On battery"), ("ac", "Plugged in")]
+    private static let displays: [(String?, String)] = [(nil, "Any"), ("builtin", "Built-in"), ("external", "External")]
+    private static let privacies: [(Bool?, String)] = [(nil, "Any"), (true, "On"), (false, "Off")]
+
+    init(model: SettingsConfigModel) {
         self.model = model
-        build()
+        super.init(model: model, title: "Rules")
+
+        privacySwitch.controlSize = .small
+        let privacyTarget = ClosureTarget { [weak self] in self?.setPrivacy() }
+        binder.retain(privacyTarget)
+        privacySwitch.target = privacyTarget
+        privacySwitch.action = #selector(ClosureTarget.fire)
+        addSection("Privacy", rows: [
+            SettingsRow("Privacy mode", description: "Hides the song, app names and workspace app icons", control: privacySwitch),
+        ])
+        addCaption("Also in the bar's right-click menu. For a keyboard shortcut, bind “rebar privacy toggle” to a key.")
+
+        rulesCard = addSection("Rules", rows: [])
+        addCaption("Rules show or hide modules when every condition matches. Later rules win.")
+        buildEditor()
+        binder.onRefresh { [weak self] in self?.reload() }
+        readPrivacy()
     }
 
-    required init?(coder: NSCoder) {
-        nil
+    required init?(coder: NSCoder) { nil }
+
+    // MARK: - Privacy
+
+    private func readPrivacy() {
+        Task { @MainActor [weak self] in
+            let reply = await Task.detached { ControlSocketClient.send(.privacy(.status), timeout: 0.5) }.value
+            guard let self else { return }
+            if case .success(let value) = reply { self.privacySwitch.state = value.payload == "on" ? .on : .off }
+            self.privacySwitch.isEnabled = (try? reply.get()) != nil
+        }
     }
 
-    private func build() {
-        addTitle("Rules & privacy")
-        addCaption("Privacy mode hides now_playing, front_app names, workspace app icons and private custom modules.")
+    private func setPrivacy() {
+        let action: PrivacyAction = privacySwitch.state == .on ? .on : .off
+        Task.detached { _ = ControlSocketClient.send(.privacy(action), timeout: 0.5) }
+    }
 
-        table.headerView = nil
-        table.rowHeight = 22
-        table.allowsMultipleSelection = false
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("rule"))
-        column.resizingMask = .autoresizingMask
-        table.addTableColumn(column)
-        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        table.dataSource = self
-        table.delegate = self
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.borderType = .bezelBorder
-        scroll.documentView = table
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.widthAnchor.constraint(equalToConstant: 460).isActive = true
-        scroll.heightAnchor.constraint(equalToConstant: 120).isActive = true
-        addFullWidth(scroll)
+    // MARK: - Rule list
 
-        addButton.bezelStyle = .rounded
-        removeButton.bezelStyle = .rounded
-        let buttonRow = NSStackView(views: [addButton, removeButton])
-        buttonRow.orientation = .horizontal
-        buttonRow.spacing = 8
-        addFullWidth(buttonRow)
-
-        let addTarget = ClosureTarget { [weak self] in
-            guard let self, let model = self.model else { return }
-            let wasEmpty = model.rules.isEmpty
-            model.addRule()
-            if wasEmpty || model.rules.count > self.selectedIndex + 1 {
-                self.selectedIndex = model.rules.count - 1
-                self.table.selectRowIndexes(IndexSet(integer: self.selectedIndex), byExtendingSelection: false)
-            }
-            self.refreshFromModel()
+    private func reload() {
+        guard let model else { return }
+        var rows: [NSView] = model.rules.enumerated().map { index, rule in
+            let actions = SettingsControlGroup([
+                binder.button("Edit") { [weak self] in self?.edit(index) },
+                binder.button("Remove") { [weak self] in self?.remove(index) },
+            ])
+            return SettingsRow(Self.condition(rule), description: Self.effect(rule), control: actions)
         }
-        let removeTarget = ClosureTarget { [weak self] in
-            guard let self, let model = self.model, self.selectedIndex >= 0, self.selectedIndex < model.rules.count else { return }
-            let index = self.selectedIndex
-            model.removeRule(at: index)
-            self.selectedIndex = min(index, model.rules.count - 1)
-            self.refreshFromModel()
-        }
-        targets.append(addTarget)
-        targets.append(removeTarget)
-        addButton.target = addTarget
-        addButton.action = #selector(ClosureTarget.fire)
-        removeButton.target = removeTarget
-        removeButton.action = #selector(ClosureTarget.fire)
+        rows.append(SettingsRow(
+            model.rules.isEmpty ? "No rules yet" : "",
+            control: binder.button("Add rule") { [weak self] in self?.addRule() }
+        ))
+        rulesCard?.setRows(rows)
+        if let editing, editing >= model.rules.count { self.editing = nil }
+        fillEditor()
+        relayout()
+    }
 
-        powerPopup.addItems(withTitles: ["Any power", "battery", "ac"])
-        displayPopup.addItems(withTitles: ["Any display", "builtin", "external"])
-        privacyPopup.addItems(withTitles: ["Any privacy", "true", "false"])
-        let popupTarget = ClosureTarget { [weak self] in self?.commitEdit() }
-        targets.append(popupTarget)
-        for popup in [powerPopup, displayPopup, privacyPopup] {
-            popup.target = popupTarget
+    private func addRule() {
+        guard let model else { return }
+        model.addRule()
+        edit(model.rules.count - 1)
+    }
+
+    private func remove(_ index: Int) {
+        guard let model, model.rules.indices.contains(index) else { return }
+        model.removeRule(at: index)
+        if editing == index { editing = nil }
+        reload()
+    }
+
+    private func edit(_ index: Int) {
+        editing = index
+        reload()
+    }
+
+    static func condition(_ rule: ConfigRule) -> String {
+        var parts: [String] = []
+        if let power = rule.when.power { parts.append(power == "battery" ? "On battery" : "Plugged in") }
+        if let display = rule.when.display { parts.append(display == "builtin" ? "on the built-in display" : "on an external display") }
+        if let app = rule.when.app { parts.append("while \(app) is in front") }
+        if let privacy = rule.when.privacy { parts.append(privacy ? "in privacy mode" : "outside privacy mode") }
+        guard let first = parts.first else { return "Always" }
+        let sentence = ([first] + parts.dropFirst()).joined(separator: ", ")
+        return sentence.prefix(1).uppercased() + sentence.dropFirst()
+    }
+
+    static func effect(_ rule: ConfigRule) -> String {
+        var parts: [String] = []
+        if !rule.hide.isEmpty { parts.append("Hides " + rule.hide.map(SettingsModuleCatalog.title).joined(separator: ", ")) }
+        if !rule.show.isEmpty { parts.append("Shows " + rule.show.map(SettingsModuleCatalog.title).joined(separator: ", ")) }
+        return parts.isEmpty ? "Does nothing yet" : parts.joined(separator: "; ")
+    }
+
+    // MARK: - Editor
+
+    private func buildEditor() {
+        for (popup, titles) in [(power, Self.powers.map(\.1)), (display, Self.displays.map(\.1)), (privacy, Self.privacies.map(\.1))] {
+            popup.addItems(withTitles: titles)
+            SettingsControlSize.fix(popup, width: SettingsMetrics.popupW, height: 24)
+            let target = ClosureTarget { [weak self] in self?.commit() }
+            binder.retain(target)
+            popup.target = target
             popup.action = #selector(ClosureTarget.fire)
-            popup.widthAnchor.constraint(equalToConstant: 160).isActive = true
         }
-        for field in [appField, hideField, showField] {
-            field.font = .systemFont(ofSize: 12)
-            field.widthAnchor.constraint(equalToConstant: 220).isActive = true
-            let delegate = TextChangeTarget { [weak self] _ in self?.commitEdit() }
-            targets.append(delegate)
+        for field in [app, hide, show] {
+            field.font = SettingsType.row
+            SettingsControlSize.fix(field, width: SettingsMetrics.textFieldW, height: 22)
+            let delegate = TextChangeTarget { [weak self] _ in self?.commit() }
+            binder.retain(delegate)
             field.delegate = delegate
         }
-        appField.placeholderString = "bundle id (any)"
-        hideField.placeholderString = "comma separated module names"
-        showField.placeholderString = "comma separated module names"
-
-        detailLabel.font = .boldSystemFont(ofSize: 12)
-        addFullWidth(detailLabel)
-        addRow(title: "Power", control: powerPopup)
-        addRow(title: "Display", control: displayPopup)
-        addRow(title: "Front app", control: appField)
-        addRow(title: "Privacy", control: privacyPopup)
-        addRow(title: "Hide", control: hideField)
-        addRow(title: "Show", control: showField)
-        refreshFromModel()
-        finishLayout()
+        app.placeholderString = "Any app (bundle id)"
+        hide.placeholderString = "cpu, ram"
+        show.placeholderString = "none"
+        editorCard = addSection("Edit rule", rows: [
+            SettingsRow("Power", control: power),
+            SettingsRow("Display", control: display),
+            SettingsRow("Front app", control: app),
+            SettingsRow("Privacy mode", control: privacy),
+            SettingsRow("Hide", description: "Module names, comma separated", control: hide),
+            SettingsRow("Show", description: "Module names, comma separated", control: show),
+        ])
     }
 
-    private func commitEdit() {
-        guard !updatingControls, editingEnabled, let model, selectedIndex >= 0, selectedIndex < model.rules.count else { return }
-        var rule = model.rules[selectedIndex]
-        rule.when.power = powerPopup.indexOfSelectedItem > 0 ? powerPopup.titleOfSelectedItem : nil
-        rule.when.display = displayPopup.indexOfSelectedItem > 0 ? displayPopup.titleOfSelectedItem : nil
-        let app = appField.stringValue.trimmingCharacters(in: .whitespaces)
-        rule.when.app = app.isEmpty ? nil : app
-        switch privacyPopup.indexOfSelectedItem {
-        case 1: rule.when.privacy = true
-        case 2: rule.when.privacy = false
-        default: rule.when.privacy = nil
-        }
-        rule.hide = parseModules(hideField.stringValue)
-        rule.show = parseModules(showField.stringValue)
-        model.updateRule(at: selectedIndex, rule)
-    }
-
-    private func parseModules(_ text: String) -> [String] {
-        text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { ModuleNames.all.contains($0) }
-    }
-
-    private func summary(for rule: ConfigRule) -> String {
-        var conditions: [String] = []
-        if let power = rule.when.power { conditions.append("power=\(power)") }
-        if let display = rule.when.display { conditions.append("display=\(display)") }
-        if let app = rule.when.app { conditions.append("app=\(app)") }
-        if let privacy = rule.when.privacy { conditions.append("privacy=\(privacy ? "on" : "off")") }
-        let whenText = conditions.isEmpty ? "always" : conditions.joined(separator: " & ")
-        var actions: [String] = []
-        if !rule.hide.isEmpty { actions.append("hide [\(rule.hide.joined(separator: ", "))]") }
-        if !rule.show.isEmpty { actions.append("show [\(rule.show.joined(separator: ", "))]") }
-        return "\(whenText) -> \(actions.isEmpty ? "no-op" : actions.joined(separator: "; "))"
-    }
-
-    override func refreshFromModel() {
-        guard let model else { return }
-        updatingControls = true
-        if selectedIndex >= model.rules.count { selectedIndex = model.rules.count - 1 }
-        table.reloadData()
-        if selectedIndex >= 0, selectedIndex < model.rules.count {
-            table.selectRowIndexes(IndexSet(integer: selectedIndex), byExtendingSelection: false)
-        }
-        populateDetail(from: model)
-        updatingControls = false
-        updateEnabledState()
-        needsLayout = true
-    }
-
-    private func populateDetail(from model: SettingsConfigModel) {
-        guard selectedIndex >= 0, selectedIndex < model.rules.count else {
-            detailLabel.stringValue = "Select a rule to edit it, or add one."
-            for control in [powerPopup, displayPopup, privacyPopup, appField, hideField, showField] as [NSControl] {
-                control.isEnabled = false
-            }
-            if powerPopup.numberOfItems > 0 { powerPopup.selectItem(at: 0) }
-            if displayPopup.numberOfItems > 0 { displayPopup.selectItem(at: 0) }
-            if privacyPopup.numberOfItems > 0 { privacyPopup.selectItem(at: 0) }
-            appField.stringValue = ""
-            hideField.stringValue = ""
-            showField.stringValue = ""
+    private func fillEditor() {
+        guard let model, let editing, model.rules.indices.contains(editing) else {
+            editorCard?.isHidden = true
+            setEditorLabelHidden(true)
             return
         }
-        let rule = model.rules[selectedIndex]
-        detailLabel.stringValue = "Rule \(selectedIndex + 1)"
-        select(powerPopup, value: rule.when.power)
-        select(displayPopup, value: rule.when.display)
-        switch rule.when.privacy {
-        case .some(true): privacyPopup.selectItem(at: 1)
-        case .some(false): privacyPopup.selectItem(at: 2)
-        case .none: privacyPopup.selectItem(at: 0)
-        }
-        if appField.currentEditor() == nil { appField.stringValue = rule.when.app ?? "" }
-        if hideField.currentEditor() == nil { hideField.stringValue = rule.hide.joined(separator: ", ") }
-        if showField.currentEditor() == nil { showField.stringValue = rule.show.joined(separator: ", ") }
+        editorCard?.isHidden = false
+        setEditorLabelHidden(false)
+        updating = true
+        let rule = model.rules[editing]
+        power.selectItem(at: Self.powers.firstIndex { $0.0 == rule.when.power } ?? 0)
+        display.selectItem(at: Self.displays.firstIndex { $0.0 == rule.when.display } ?? 0)
+        privacy.selectItem(at: Self.privacies.firstIndex { $0.0 == rule.when.privacy } ?? 0)
+        if app.currentEditor() == nil { app.stringValue = rule.when.app ?? "" }
+        if hide.currentEditor() == nil { hide.stringValue = rule.hide.joined(separator: ", ") }
+        if show.currentEditor() == nil { show.stringValue = rule.show.joined(separator: ", ") }
+        updating = false
     }
 
-    private func select(_ popup: NSPopUpButton, value: String?) {
-        if let value, let index = popup.itemTitles.firstIndex(of: value) {
-            popup.selectItem(at: index)
-        } else {
-            popup.selectItem(at: 0)
-        }
+    /// The "Edit rule" section label sits just above the editor card.
+    private func setEditorLabelHidden(_ hidden: Bool) {
+        guard let card = editorCard, let superview = card.superview else { return }
+        let label = superview.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "Edit rule" }
+        label?.isHidden = hidden
     }
 
-    private func updateEnabledState() {
-        let hasRule = selectedIndex >= 0 && selectedIndex < (model?.rules.count ?? 0)
-        let enabled = editingEnabled && hasRule
-        for control in [powerPopup, displayPopup, privacyPopup, appField, hideField, showField] as [NSControl] {
-            control.isEnabled = enabled
-        }
-        addButton.isEnabled = editingEnabled
-        removeButton.isEnabled = enabled
+    private func commit() {
+        guard !updating, let model, let editing, model.rules.indices.contains(editing) else { return }
+        var rule = model.rules[editing]
+        rule.when.power = Self.powers[max(0, power.indexOfSelectedItem)].0
+        rule.when.display = Self.displays[max(0, display.indexOfSelectedItem)].0
+        rule.when.privacy = Self.privacies[max(0, privacy.indexOfSelectedItem)].0
+        let appText = app.stringValue.trimmingCharacters(in: .whitespaces)
+        rule.when.app = appText.isEmpty ? nil : appText
+        rule.hide = Self.modules(hide.stringValue)
+        rule.show = Self.modules(show.stringValue)
+        model.updateRule(at: editing, rule)
     }
 
-    override func setEditingEnabled(_ enabled: Bool) {
-        editingEnabled = enabled
-        super.setEditingEnabled(enabled)
-        updateEnabledState()
-    }
-
-    // MARK: - NSTableView
-
-    func numberOfRows(in tableView: NSTableView) -> Int {
-        model?.rules.count ?? 0
-    }
-
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard let model, row >= 0, row < model.rules.count else { return nil }
-        let identifier = NSUserInterfaceItemIdentifier("ruleCell")
-        let field: NSTextField
-        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTextField {
-            field = reused
-        } else {
-            field = NSTextField(labelWithString: "")
-            field.identifier = identifier
-            field.font = .systemFont(ofSize: 11)
-            field.lineBreakMode = .byTruncatingTail
-        }
-        field.stringValue = summary(for: model.rules[row])
-        return field
-    }
-
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !updatingControls, let model else { return }
-        selectedIndex = table.selectedRow
-        updatingControls = true
-        populateDetail(from: model)
-        updatingControls = false
-        updateEnabledState()
+    private static func modules(_ text: String) -> [String] {
+        text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { ModuleNames.all.contains($0) || ModuleNames.isCustom($0) }
     }
 }

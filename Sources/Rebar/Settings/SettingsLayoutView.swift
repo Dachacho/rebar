@@ -1,208 +1,157 @@
 import AppKit
 import Foundation
 
-/// Layout section: three lists (left / center / right) with drag reorder and
-/// drag between lists, plus add-from-unused and remove.
+/// Layout: a card per side (left, center, right). Drag a module to reorder it or move it to
+/// another side, × removes it, "Add module…" adds one that is not in the bar.
 @MainActor
-final class SettingsLayoutView: NSView, NSTableViewDataSource, NSTableViewDelegate, SettingsSectionControl {
+final class SettingsLayoutPage: SettingsPage, NSTableViewDataSource, NSTableViewDelegate {
     private weak var model: SettingsConfigModel?
-    private let sectionNames = ["Left", "Center", "Right"]
+    private var sides: [[LayoutSlot]] = [[], [], []]
     private var tables: [NSTableView] = []
-    private var scrolls: [NSScrollView] = []
-    private var labels: [NSTextField] = []
-    private let unusedPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let targetSectionPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let addButton = NSButton(title: "Add", target: nil, action: nil)
-    private let removeButton = NSButton(title: "Remove selected", target: nil, action: nil)
-    private var targets: [AnyObject] = []
-    private var sections: [[LayoutSlot]] = [[], [], []]
-    private var activeSection = 0
+    private var lists: [SettingsLayoutList] = []
+    private var addMenus: [NSPopUpButton] = []
     private var editingEnabled = true
 
+    private static let sideKeys = ["left", "center", "right"]
+    private static let sideTitles = ["Left", "Center", "Right"]
     private static let dragType = NSPasteboard.PasteboardType("com.rebar.settings.layout-row")
-
-    override var isFlipped: Bool { true }
+    static let listRowH: CGFloat = 40
 
     init(model: SettingsConfigModel) {
         self.model = model
-        super.init(frame: .zero)
-        for index in 0..<3 {
-            let label = NSTextField(labelWithString: sectionNames[index])
-            label.font = .boldSystemFont(ofSize: 12)
-            addSubview(label)
-            labels.append(label)
-
-            let scroll = NSScrollView()
-            scroll.hasVerticalScroller = true
-            scroll.autohidesScrollers = true
-            scroll.borderType = .bezelBorder
-            scroll.drawsBackground = false
-            let table = NSTableView()
-            table.tag = index
-            table.headerView = nil
-            table.rowHeight = 22
-            table.allowsMultipleSelection = false
-            table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("module"))
-            column.resizingMask = .autoresizingMask
-            table.addTableColumn(column)
-            table.dataSource = self
-            table.delegate = self
-            table.registerForDraggedTypes([Self.dragType])
-            table.setDraggingSourceOperationMask(.move, forLocal: true)
-            scroll.documentView = table
-            addSubview(scroll)
-            scrolls.append(scroll)
+        super.init(model: model, title: "Layout")
+        for side in 0..<3 {
+            let table = makeTable(side)
+            let list = SettingsLayoutList(table: table)
+            let add = NSPopUpButton(frame: .zero, pullsDown: true)
+            add.tag = side
+            SettingsControlSize.fix(add, width: 150, height: 24)
             tables.append(table)
+            lists.append(list)
+            addMenus.append(add)
+            addSection(Self.sideTitles[side], rows: [list, SettingsRow("", control: add)])
         }
-
-        targetSectionPopup.addItems(withTitles: sectionNames)
-        addButton.bezelStyle = .rounded
-        removeButton.bezelStyle = .rounded
-        let addTarget = ClosureTarget { [weak self] in
-            self?.addUnused()
-        }
-        let removeTarget = ClosureTarget { [weak self] in
-            self?.removeSelected()
-        }
-        targets.append(addTarget)
-        targets.append(removeTarget)
-        addButton.target = addTarget
-        addButton.action = #selector(ClosureTarget.fire)
-        removeButton.target = removeTarget
-        removeButton.action = #selector(ClosureTarget.fire)
-        addSubview(unusedPopup)
-        addSubview(targetSectionPopup)
-        addSubview(addButton)
-        addSubview(removeButton)
-        refreshFromModel()
+        addCaption("Drag modules to reorder them or move them to another side. Modules in one row of config.toml share a pill.")
+        binder.onRefresh { [weak self] in self?.reload() }
     }
 
-    required init?(coder: NSCoder) {
-        nil
-    }
+    required init?(coder: NSCoder) { nil }
 
-    override func layout() {
-        super.layout()
-        let width = bounds.width - 48
-        let x: CGFloat = 24
-        var y: CGFloat = 16
-        for index in 0..<3 {
-            labels[index].frame = NSRect(x: x, y: y, width: width, height: 18)
-            y += 20
-            scrolls[index].frame = NSRect(x: x, y: y, width: width, height: 86)
-            tables[index].frame.size.width = max(200, width - 2)
-            y += 94
-        }
-        y += 8
-        unusedPopup.frame = NSRect(x: x, y: y, width: 150, height: 26)
-        targetSectionPopup.frame = NSRect(x: x + 158, y: y, width: 90, height: 26)
-        addButton.frame = NSRect(x: x + 256, y: y, width: 60, height: 26)
-        removeButton.frame = NSRect(x: x + 324, y: y, width: 130, height: 26)
+    private func makeTable(_ side: Int) -> NSTableView {
+        let table = NSTableView()
+        table.tag = side
+        table.headerView = nil
+        table.rowHeight = Self.listRowH
+        table.intercellSpacing = .zero
+        table.backgroundColor = .clear
+        table.selectionHighlightStyle = .none
+        table.gridStyleMask = []
+        table.style = .plain
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("module"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.dataSource = self
+        table.delegate = self
+        table.registerForDraggedTypes([Self.dragType])
+        table.setDraggingSourceOperationMask(.move, forLocal: true)
+        table.draggingDestinationFeedbackStyle = .gap
+        return table
     }
 
     // MARK: - Model sync
 
-    func refreshFromModel() {
+    private func reload() {
         guard let model else { return }
         let layout = model.config.layout
-        sections = [layout.left, layout.center, layout.right]
-        for table in tables { table.reloadData() }
-        rebuildUnused()
-        updateButtons()
-        needsLayout = true
-    }
-
-    func setEditingEnabled(_ enabled: Bool) {
-        editingEnabled = enabled
-        SettingsControlState.setEnabled(enabled, in: self)
-        updateButtons()
-    }
-
-    private var usedNames: Set<String> {
-        Set(sections.flatMap { $0.flatMap { $0.names } })
+        sides = [layout.left, layout.center, layout.right]
+        for (side, table) in tables.enumerated() {
+            table.reloadData()
+            lists[side].count = sides[side].count
+        }
+        rebuildAddMenus()
+        relayout()
     }
 
     private var unusedNames: [String] {
-        ModuleNames.all.filter { !usedNames.contains($0) }
+        let used = Set(sides.flatMap { $0.flatMap(\.names) })
+        return ModuleNames.all.filter { !used.contains($0) }
     }
 
-    private func rebuildUnused() {
-        let previous = unusedPopup.selectedItem?.title
+    private func rebuildAddMenus() {
         let unused = unusedNames
-        unusedPopup.removeAllItems()
-        unusedPopup.addItems(withTitles: unused.isEmpty ? ["No unused modules"] : unused)
-        if let previous, unused.contains(previous) { unusedPopup.selectItem(withTitle: previous) }
-        unusedPopup.isEnabled = editingEnabled && !unused.isEmpty
-    }
-
-    private func updateButtons() {
-        addButton.isEnabled = editingEnabled && !unusedNames.isEmpty
-        let table = tables[activeSection]
-        removeButton.isEnabled = editingEnabled && table.selectedRow >= 0 && table.selectedRow < sections[activeSection].count
-    }
-
-    private func string(for slot: LayoutSlot) -> String {
-        switch slot {
-        case .module(let name): name
-        case .group(let names): names.joined(separator: " + ")
+        for (side, menu) in addMenus.enumerated() {
+            menu.removeAllItems()
+            menu.addItem(withTitle: "Add module…")
+            for name in unused {
+                menu.addItem(withTitle: SettingsModuleCatalog.title(name))
+                let item = menu.lastItem
+                item?.representedObject = name
+                item?.image = NSImage(systemSymbolName: SettingsModuleCatalog.symbol(name), accessibilityDescription: nil)
+                let target = ClosureTarget { [weak self] in self?.add(name, to: side) }
+                binder.retain(target)
+                item?.target = target
+                item?.action = #selector(ClosureTarget.fire)
+            }
+            menu.isEnabled = editingEnabled && !unused.isEmpty
         }
     }
 
-    private func addUnused() {
-        guard editingEnabled, self.model != nil, let name = unusedPopup.selectedItem?.title, unusedNames.contains(name) else { return }
-        let section = max(0, min(2, targetSectionPopup.indexOfSelectedItem))
-        var updated = sections[section]
-        updated.append(.module(name))
-        apply(section: section, slots: updated)
-    }
-
-    private func removeSelected() {
+    private func add(_ name: String, to side: Int) {
         guard editingEnabled else { return }
-        let table = tables[activeSection]
-        let row = table.selectedRow
-        guard row >= 0, row < sections[activeSection].count else { return }
-        var updated = sections[activeSection]
-        updated.remove(at: row)
-        apply(section: activeSection, slots: updated)
+        var updated = sides
+        updated[side].append(.module(name))
+        apply(updated)
     }
 
-    private func apply(section: Int, slots: [LayoutSlot]) {
-        guard let model else { return }
-        sections[section] = slots
-        model.setLayout(section: ["left", "center", "right"][section], slots: slots)
-        refreshFromModel()
+    private func remove(side: Int, row: Int) {
+        guard editingEnabled, sides[side].indices.contains(row) else { return }
+        var updated = sides
+        updated[side].remove(at: row)
+        apply(updated)
     }
 
-    // MARK: - NSTableViewDataSource
+    private func apply(_ updated: [[LayoutSlot]]) {
+        sides = updated
+        model?.setLayoutAll(left: updated[0], center: updated[1], right: updated[2])
+        reload()
+    }
+
+    override func setEditingEnabled(_ enabled: Bool) {
+        editingEnabled = enabled
+        super.setEditingEnabled(enabled)
+        rebuildAddMenus()
+    }
+
+    // MARK: - Table
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        let index = max(0, min(2, tableView.tag))
-        return sections[index].count
+        sides[max(0, min(2, tableView.tag))].count
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let index = max(0, min(2, tableView.tag))
-        guard row >= 0, row < sections[index].count else { return nil }
-        let identifier = NSUserInterfaceItemIdentifier("layoutCell")
-        let field: NSTextField
-        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTextField {
-            field = reused
-        } else {
-            field = NSTextField(labelWithString: "")
-            field.identifier = identifier
-            field.font = .systemFont(ofSize: 12)
-            field.lineBreakMode = .byTruncatingTail
-        }
-        field.stringValue = string(for: sections[index][row])
-        return field
+        let side = max(0, min(2, tableView.tag))
+        guard sides[side].indices.contains(row) else { return nil }
+        let names = sides[side][row].names
+        let cell = SettingsLayoutCell(
+            title: names.map(SettingsModuleCatalog.title).joined(separator: " + "),
+            symbol: SettingsModuleCatalog.symbol(names.first ?? "")
+        )
+        cell.onRemove = { [weak self] in self?.remove(side: side, row: row) }
+        cell.removeButton.isEnabled = editingEnabled
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = SettingsLayoutRowView()
+        view.isLast = row == sides[max(0, min(2, tableView.tag))].count - 1
+        return view
     }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
         guard editingEnabled else { return nil }
-        let index = max(0, min(2, tableView.tag))
         let item = NSPasteboardItem()
-        item.setString("\(index):\(row)", forType: Self.dragType)
+        item.setString("\(tableView.tag):\(row)", forType: Self.dragType)
         return item
     }
 
@@ -219,37 +168,98 @@ final class SettingsLayoutView: NSView, NSTableViewDataSource, NSTableViewDelega
         _ tableView: NSTableView, acceptDrop info: NSDraggingInfo,
         row: Int, dropOperation: NSTableView.DropOperation
     ) -> Bool {
-        guard editingEnabled,
-              let payload = info.draggingPasteboard.string(forType: Self.dragType) else { return false }
+        guard editingEnabled, let payload = info.draggingPasteboard.string(forType: Self.dragType) else { return false }
         let parts = payload.split(separator: ":")
-        guard parts.count == 2, let sourceSection = Int(parts[0]), let sourceRow = Int(parts[1]),
-              sourceSection >= 0, sourceSection < 3, sourceRow >= 0, sourceRow < sections[sourceSection].count else {
-            return false
-        }
-        let targetSection = max(0, min(2, tableView.tag))
-        let moved = sections[sourceSection][sourceRow]
-        var targetRow = max(0, min(sections[targetSection].count, row))
-        var updated = sections
-        updated[sourceSection].remove(at: sourceRow)
-        if sourceSection == targetSection, sourceRow < targetRow { targetRow -= 1 }
-        targetRow = max(0, min(updated[targetSection].count, targetRow))
-        updated[targetSection].insert(moved, at: targetRow)
-        sections = updated
-        applyAllSections()
+        guard parts.count == 2, let source = Int(parts[0]), let sourceRow = Int(parts[1]),
+              sides.indices.contains(source), sides[source].indices.contains(sourceRow) else { return false }
+        let target = max(0, min(2, tableView.tag))
+        var updated = sides
+        let moved = updated[source].remove(at: sourceRow)
+        var targetRow = max(0, min(sides[target].count, row))
+        if source == target, sourceRow < targetRow { targetRow -= 1 }
+        updated[target].insert(moved, at: max(0, min(updated[target].count, targetRow)))
+        apply(updated)
         return true
     }
+}
 
-    private func applyAllSections() {
-        guard let model else { return }
-        model.setLayoutAll(left: sections[0], center: sections[1], right: sections[2])
-        refreshFromModel()
+/// A side's module list inside its card; at least one row tall so an empty side takes drops.
+@MainActor
+final class SettingsLayoutList: NSView {
+    let table: NSTableView
+    private let empty = SettingsType.label("Drop modules here", font: SettingsType.description, color: SettingsPalette.faint)
+    var count = 0 {
+        didSet {
+            empty.isHidden = count > 0
+            frame.size.height = CGFloat(max(1, count)) * SettingsLayoutPage.listRowH
+        }
     }
 
-    // MARK: - NSTableViewDelegate
+    override var isFlipped: Bool { true }
 
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        guard let table = notification.object as? NSTableView else { return }
-        activeSection = max(0, min(2, table.tag))
-        updateButtons()
+    init(table: NSTableView) {
+        self.table = table
+        super.init(frame: NSRect(x: 0, y: 0, width: 0, height: SettingsLayoutPage.listRowH))
+        addSubview(table)
+        addSubview(empty)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        table.frame = bounds
+        table.tableColumns.first?.width = bounds.width
+        empty.frame = NSRect(x: SettingsMetrics.rowPx, y: (bounds.height - 16) / 2, width: bounds.width - 32, height: 16)
+    }
+}
+
+/// One module in a side: icon, name, and a quiet × on the right rail.
+@MainActor
+final class SettingsLayoutCell: NSView {
+    let removeButton = NSButton()
+    var onRemove: (() -> Void)?
+    private let row: SettingsRow
+    private var target: ClosureTarget?
+
+    init(title: String, symbol: String) {
+        removeButton.bezelStyle = .inline
+        removeButton.isBordered = false
+        removeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Remove")
+        removeButton.contentTintColor = SettingsPalette.faint
+        removeButton.setButtonType(.momentaryChange)
+        SettingsControlSize.fix(removeButton, width: 20, height: 20)
+        row = SettingsRow(title, symbol: symbol, control: removeButton)
+        super.init(frame: .zero)
+        let target = ClosureTarget { [weak self] in self?.onRemove?() }
+        self.target = target
+        removeButton.target = target
+        removeButton.action = #selector(ClosureTarget.fire)
+        addSubview(row)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        row.frame = bounds
+    }
+}
+
+/// Row background: nothing but an inset hairline under every row but the last.
+@MainActor
+final class SettingsLayoutRowView: NSTableRowView {
+    var isLast = false
+
+    override func drawBackground(in dirtyRect: NSRect) {}
+    override func drawSelection(in dirtyRect: NSRect) {}
+
+    override func drawSeparator(in dirtyRect: NSRect) {}
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard !isLast else { return }
+        SettingsPalette.separator.setFill()
+        let y = isFlipped ? bounds.maxY - 1 : bounds.minY
+        NSRect(x: SettingsMetrics.rowPx, y: y, width: bounds.width - 2 * SettingsMetrics.rowPx, height: 1).fill()
     }
 }

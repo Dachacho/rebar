@@ -18,12 +18,12 @@ private func checkWindowProperties(_ window: NSWindow) {
     #expect(window.styleMask.contains(.titled))
     #expect(window.styleMask.contains(.closable))
     #expect(window.title.contains("rebar"))
-    #expect(window.frame.width == 720)
-    #expect(window.contentView?.bounds.size == NSSize(width: 720, height: 520))
+    #expect(window.contentView?.bounds.size == SettingsMetrics.windowSize)
+    #expect(window.contentMinSize == SettingsMetrics.windowMin)
 }
 
 @MainActor
-@Test func settingsWindowIsNormalTitled720x520AndReleasesOnClose() async throws {
+@Test func settingsWindowIsNormalTitledAndReleasesOnClose() async throws {
     _ = NSApplication.shared
     let (dir, url) = try makeWindowConfig()
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -35,7 +35,7 @@ private func checkWindowProperties(_ window: NSWindow) {
     weak var weakController = controller
     weak var weakWindow = controller?.window
     try checkWindowProperties(try #require(controller?.window))
-    #expect(SettingsWindowController.sectionNames == ["Look", "Layout", "Modules", "Theme colors", "Rules & privacy", "General"])
+    #expect(SettingsWindowController.sectionNames == ["General", "Bar", "Layout", "Modules", "Colors", "Rules"])
     controller?.onClose = { closed = true }
     controller?.close()
     #expect(closed)

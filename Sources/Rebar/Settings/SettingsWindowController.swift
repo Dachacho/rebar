@@ -1,46 +1,43 @@
 import AppKit
 import Foundation
 
-/// Normal titled settings window (SPEC §14.9): 720×520 content, sidebar +
-/// content, AppKit only. Runs inside the short-lived `rebar settings` process
-/// (`SettingsProcess`); closing the window ends that process.
+/// The settings window (SPEC §14.9, decision 57), laid out like spaceman's: a deep sidebar
+/// and a raised, rounded content panel, 920 × 660 (smallest 860 × 580). Runs inside the
+/// short-lived `rebar settings` process (`SettingsProcess`); closing the window ends it.
 @MainActor
-final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
-    static let contentSize = NSSize(width: 720, height: 520)
-    static let sidebarWidth: CGFloat = 180
-    static let sectionNames = ["Look", "Layout", "Modules", "Theme colors", "Rules & privacy", "General"]
+final class SettingsWindowController: NSObject, NSWindowDelegate {
+    static let sectionNames = ["General", "Bar", "Layout", "Modules", "Colors", "Rules"]
+    private static let sectionSymbols = [
+        "gearshape", "menubar.rectangle", "rectangle.split.3x1", "square.grid.2x2", "paintpalette", "list.bullet",
+    ]
 
     let model: SettingsConfigModel
     let window: NSWindow
     var onClose: (@MainActor () -> Void)?
 
-    private let rootView = NSView()
-    private let sidebarScroll = NSScrollView()
-    private let sidebarTable = NSTableView()
-    private let contentContainer = NSView()
-    private let bannerView = NSView()
-    private let bannerLabel = NSTextField(labelWithString: "")
-    private let bannerButton = NSButton(title: "Open in editor", target: nil, action: nil)
-    private var bannerTarget: AnyObject?
-    private var sections: [NSView?] = Array(repeating: nil, count: 6)
-    private var currentSection = 0
+    private let ground = SettingsGroundView()
+    private let sidebar: SettingsSidebarView
+    private let panel = SettingsPanelView()
+    private var banner: SettingsBannerView?
+    private var pages: [SettingsPage?] = Array(repeating: nil, count: sectionNames.count)
+    private var currentPage = 0
 
     init(path: URL = RebarPaths.configURL, watchingEnabled: Bool = true, writeDelay: TimeInterval = 0.15) {
         self.model = SettingsConfigModel(path: path, writeDelay: writeDelay, watchingEnabled: watchingEnabled)
         self.window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: Self.contentSize),
-            styleMask: [.titled, .closable, .miniaturizable],
+            contentRect: NSRect(origin: .zero, size: SettingsMetrics.windowSize),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
+        let items = zip(Self.sectionNames, Self.sectionSymbols).map { SettingsSidebarView.Item(title: $0, symbol: $1) }
+        self.sidebar = SettingsSidebarView(items: items, foot: CLIConstants.versionLine)
         super.init()
         configureWindow()
-        buildContent()
+        sidebar.onSelect = { [weak self] index in self?.selectSection(index) }
         model.onChange = { [weak self] in self?.modelChanged() }
         updateBanner()
-        refreshAllSections()
         selectSection(0)
-        sidebarTable.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         model.start()
     }
 
@@ -48,17 +45,30 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
 
     private func configureWindow() {
         window.title = "rebar Settings"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.isRestorable = false
-        window.contentView = rootView
-        window.contentMinSize = Self.contentSize
-        window.contentMaxSize = Self.contentSize
+        // No zoom-in animation: with it, one open in four peaked at 41–42 MB instead of ~26.
+        window.animationBehavior = .none
+        window.contentMinSize = SettingsMetrics.windowMin
+        window.backgroundColor = SettingsPalette.ground
+        window.contentView = ground
+        ground.addSubview(sidebar)
+        ground.addSubview(panel)
+        ground.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(groundResized), name: NSView.frameDidChangeNotification, object: ground
+        )
         window.center()
     }
 
+    @objc private func groundResized() {
+        layoutContents()
+    }
+
     func show() {
-        window.center()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
@@ -68,178 +78,107 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     }
 
     func windowWillClose(_ notification: Notification) {
+        NotificationCenter.default.removeObserver(self)
         model.onChange = nil
         model.stop()
-        for case let section? in sections {
-            (section as? SettingsSectionControl)?.setEditingEnabled(false)
-        }
+        for case let page? in pages { page.setEditingEnabled(false) }
         onClose?()
     }
 
-    // MARK: - Content
-
-    private func buildContent() {
-        rootView.frame = NSRect(origin: .zero, size: Self.contentSize)
-        rootView.wantsLayer = true
-
-        sidebarTable.headerView = nil
-        sidebarTable.rowHeight = 32
-        sidebarTable.allowsMultipleSelection = false
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("section"))
-        column.resizingMask = .autoresizingMask
-        sidebarTable.addTableColumn(column)
-        sidebarTable.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        sidebarTable.dataSource = self
-        sidebarTable.delegate = self
-        sidebarScroll.documentView = sidebarTable
-        sidebarScroll.hasVerticalScroller = true
-        sidebarScroll.autohidesScrollers = true
-        sidebarScroll.drawsBackground = false
-        sidebarScroll.borderType = .noBorder
-        rootView.addSubview(sidebarScroll)
-
-        rootView.addSubview(contentContainer)
-
-        bannerView.wantsLayer = true
-        bannerView.layer?.backgroundColor = NSColor.systemRed.withAlphaComponent(0.12).cgColor
-        bannerView.isHidden = true
-        bannerLabel.font = .systemFont(ofSize: 12)
-        bannerLabel.textColor = .labelColor
-        bannerLabel.lineBreakMode = .byTruncatingMiddle
-        bannerView.addSubview(bannerLabel)
-        let target = ClosureTarget {
-            NSWorkspace.shared.open(RebarPaths.configURL)
-        }
-        bannerTarget = target
-        bannerButton.target = target
-        bannerButton.action = #selector(ClosureTarget.fire)
-        bannerButton.bezelStyle = .rounded
-        bannerView.addSubview(bannerButton)
-        rootView.addSubview(bannerView)
-
-        // Sections are built lazily when first selected; opening Look must not pay for
-        // TextKit/colour-well caches from every other section. Released with the window.
-    }
-
     private func layoutContents() {
-        let size = Self.contentSize
-        rootView.frame = NSRect(origin: .zero, size: size)
-        sidebarScroll.frame = NSRect(x: 0, y: 0, width: Self.sidebarWidth, height: size.height)
-        let contentX = Self.sidebarWidth
-        let contentWidth = size.width - Self.sidebarWidth
-        let bannerHeight: CGFloat = bannerView.isHidden ? 0 : 44
-        if !bannerView.isHidden {
-            bannerView.frame = NSRect(x: contentX, y: size.height - 44, width: contentWidth, height: 44)
-            bannerButton.sizeToFit()
-            let buttonWidth = max(100, bannerButton.frame.width + 16)
-            bannerButton.frame = NSRect(x: contentWidth - buttonWidth - 12, y: 9, width: buttonWidth, height: 26)
-            bannerLabel.frame = NSRect(x: 16, y: 12, width: contentWidth - buttonWidth - 40, height: 20)
-        } else {
-            bannerView.frame = .zero
+        let size = ground.bounds.size
+        let inset = SettingsMetrics.panelInset
+        sidebar.frame = NSRect(x: 0, y: 0, width: SettingsMetrics.sidebarW, height: size.height)
+        let panelFrame = NSRect(
+            x: SettingsMetrics.sidebarW, y: inset,
+            width: size.width - SettingsMetrics.sidebarW - inset, height: size.height - 2 * inset
+        )
+        panel.frame = panelFrame
+        var contentTop: CGFloat = 0
+        if let banner {
+            banner.frame = NSRect(x: 1, y: 1, width: panelFrame.width - 2, height: SettingsMetrics.rowH)
+            contentTop = SettingsMetrics.rowH
         }
-        contentContainer.frame = NSRect(x: contentX, y: 0, width: contentWidth, height: size.height - bannerHeight)
-        for case let section? in sections {
-            section.frame = contentContainer.bounds
-            section.needsLayout = true
+        for case let page? in pages {
+            page.frame = NSRect(x: 0, y: contentTop + 1, width: panelFrame.width, height: panelFrame.height - contentTop - 2)
         }
     }
 
-    // MARK: - Sections
+    // MARK: - Pages
 
-    private func buildSection(_ index: Int) -> NSView? {
+    private func buildPage(_ index: Int) -> SettingsPage? {
         switch index {
-        case 0: return SettingsLookView(model: model)
-        case 1: return SettingsLayoutView(model: model)
-        case 2: return SettingsModulesView(model: model)
-        case 3: return SettingsThemeColorsView(model: model)
-        case 4: return SettingsRulesView(model: model)
-        case 5: return SettingsGeneralView(model: model)
-        default: return nil
+        case 0: SettingsGeneralPage(model: model)
+        case 1: SettingsBarPage(model: model)
+        case 2: SettingsLayoutPage(model: model)
+        case 3: SettingsModulesPage(model: model)
+        case 4: SettingsColorsPage(model: model)
+        case 5: SettingsRulesPage(model: model)
+        default: nil
         }
     }
 
-    private func sectionView(at index: Int) -> NSView? {
-        guard index >= 0, index < sections.count else { return nil }
-        if let existing = sections[index] { return existing }
-        guard let created = buildSection(index) else { return nil }
-        created.isHidden = true
-        created.frame = contentContainer.bounds
-        contentContainer.addSubview(created)
-        sections[index] = created
+    /// Pages are built when first shown; opening General doesn't pay for colour wells.
+    private func page(at index: Int) -> SettingsPage? {
+        guard pages.indices.contains(index) else { return nil }
+        if let existing = pages[index] { return existing }
+        guard let created = buildPage(index) else { return nil }
+        panel.addSubview(created)
+        pages[index] = created
         return created
     }
 
     private func selectSection(_ index: Int) {
-        guard index >= 0, index < sections.count else { return }
-        currentSection = index
-        let selected = sectionView(at: index)
-        for (offset, section) in sections.enumerated() {
-            section?.isHidden = offset != index
-        }
-        (selected as? SettingsSectionControl)?.refreshFromModel()
-        (selected as? SettingsSectionControl)?.setEditingEnabled(model.isEditingEnabled)
-        selected?.needsLayout = true
-        selected?.layoutSubtreeIfNeeded()
+        guard pages.indices.contains(index) else { return }
+        currentPage = index
+        sidebar.select(index)
+        let selected = page(at: index)
+        for (offset, page) in pages.enumerated() { page?.isHidden = offset != index }
+        selected?.refreshFromModel()
+        selected?.setEditingEnabled(model.isEditingEnabled)
         layoutContents()
+        selected?.layoutSubtreeIfNeeded()
     }
 
     private func updateBanner() {
         if let error = model.error {
-            bannerView.isHidden = false
-            bannerLabel.stringValue = "Invalid config — \(error.description)"
+            let view = banner ?? SettingsBannerView { NSWorkspace.shared.open(RebarPaths.configURL) }
+            if banner == nil { panel.addSubview(view) }
+            view.label.stringValue = "config.toml has an error: \(error.description)"
+            banner = view
         } else {
-            bannerView.isHidden = true
-            bannerLabel.stringValue = ""
-        }
-        layoutContents()
-    }
-
-    private func refreshAllSections() {
-        for case let section? in sections {
-            (section as? SettingsSectionControl)?.setEditingEnabled(model.isEditingEnabled)
-            (section as? SettingsSectionControl)?.refreshFromModel()
-            section.needsLayout = true
+            banner?.removeFromSuperview()
+            banner = nil
         }
         layoutContents()
     }
 
     private func modelChanged() {
         updateBanner()
-        let enabled = model.isEditingEnabled
-        for case let section? in sections {
-            (section as? SettingsSectionControl)?.setEditingEnabled(enabled)
-        }
-        if let section = sections[currentSection] {
-            (section as? SettingsSectionControl)?.refreshFromModel()
-            section.needsLayout = true
-        }
-        layoutContents()
+        for case let page? in pages { page.setEditingEnabled(model.isEditingEnabled) }
+        pages[currentPage]?.refreshFromModel()
     }
 
-    // MARK: - NSTableView (sidebar)
+    // MARK: - Snapshot
 
-    func numberOfRows(in tableView: NSTableView) -> Int {
-        Self.sectionNames.count
-    }
-
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let identifier = NSUserInterfaceItemIdentifier("sidebarCell")
-        let field: NSTextField
-        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTextField {
-            field = reused
-        } else {
-            field = NSTextField(labelWithString: "")
-            field.identifier = identifier
-            field.font = .systemFont(ofSize: 13)
+    /// Renders each page into a PNG without showing the window (`rebar settings --snap`).
+    func snapshotSections(appearance: NSAppearance, into directory: URL, suffix: String) -> [URL] {
+        window.appearance = appearance
+        var written: [URL] = []
+        for index in Self.sectionNames.indices {
+            selectSection(index)
+            let frameView = ground.superview ?? ground
+            frameView.appearance = appearance
+            frameView.layoutSubtreeIfNeeded()
+            guard let rep = frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds) else { continue }
+            appearance.performAsCurrentDrawingAppearance {
+                frameView.cacheDisplay(in: frameView.bounds, to: rep)
+            }
+            guard let data = rep.representation(using: .png, properties: [:]) else { continue }
+            let name = Self.sectionNames[index].lowercased()
+            let url = directory.appending(path: "settings-\(index)-\(name)-\(suffix).png")
+            if (try? data.write(to: url)) != nil { written.append(url) }
         }
-        field.stringValue = Self.sectionNames[row]
-        return field
-    }
-
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        let row = sidebarTable.selectedRow
-        if row >= 0, row < sections.count {
-            selectSection(row)
-        }
+        return written
     }
 }
