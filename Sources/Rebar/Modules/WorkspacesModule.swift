@@ -135,17 +135,17 @@ enum WorkspacesModule: BarModuleRenderer {
                 children.append(RenderElement(.appIcon(pid: app.pid, size: style.iconSize)))
             }
         }
-        // One accent per screen: the active workspace is a neutral selected capsule with a
-        // hairline rim and accent ink, never an accent block (Anomaly's neutral selection).
+        // The active capsule is drawn by the renderer as its own layer behind the chips
+        // (SPEC §14.1 capsule glide); the chip carries only its content and identity.
         let selected = activeHere && !paused
         return RenderElement(
             .chip(
                 children,
-                background: selected ? ctx.tokens.pillBgSelected : nil,
+                background: nil,
                 cornerRadius: ctx.resolved.pill.radius,
                 paddingX: selected ? 6 : 0
             ),
-            rim: selected ? ctx.tokens.pillRim : nil
+            workspaceChip: WorkspaceChipMarker(id: id, isActive: selected)
         )
     }
 

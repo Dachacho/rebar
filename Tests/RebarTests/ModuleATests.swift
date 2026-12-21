@@ -62,6 +62,10 @@ private func moduleAChipTextColor(_ element: RenderElement) -> ColorPair? {
     return nil
 }
 
+private func moduleAChipMarker(_ element: RenderElement) -> WorkspaceChipMarker? {
+    element.workspaceChip
+}
+
 private func moduleASeparatorFont(_ context: ModuleContext) -> ResolvedFont {
     ModuleSupport.style(common: context.config.modules.separator.common, ctx: context).font
 }
@@ -120,11 +124,15 @@ struct ModuleATests {
         #expect(chips.compactMap { moduleAChipText($0) } == ["1", "2", "3"])
 
         // Display D1 is active on "3"; "1" is active on the other display.
+        // The active capsule is the renderer's own layer now; chips stay background-free.
         #expect(moduleAChipStyle(chips[0])?.background == nil)
         #expect(moduleAChipStyle(chips[1])?.background == nil)
-        #expect(moduleAChipStyle(chips[2])?.background == ctx.tokens.pillBgSelected)
+        #expect(moduleAChipStyle(chips[2])?.background == nil)
         #expect(moduleAChipStyle(chips[2])?.cornerRadius == ctx.resolved.pill.radius)
         #expect(moduleAChipStyle(chips[2])?.paddingX == 6)
+        #expect(moduleAChipMarker(chips[0]) == WorkspaceChipMarker(id: "1", isActive: false))
+        #expect(moduleAChipMarker(chips[1]) == WorkspaceChipMarker(id: "2", isActive: false))
+        #expect(moduleAChipMarker(chips[2]) == WorkspaceChipMarker(id: "3", isActive: true))
         #expect(moduleAChipTextColor(chips[0]) == ctx.tokens.textMuted)
         #expect(moduleAChipTextColor(chips[1]) == ctx.tokens.textFaint)
         #expect(moduleAChipTextColor(chips[2]) == ctx.tokens.accentText)
@@ -151,8 +159,10 @@ struct ModuleATests {
         let ctx = moduleAContext(config: config, state: state, display: moduleASecondaryDisplay)
         let chips = moduleAChips(WorkspacesModule.render(ctx))
         try #require(chips.count == 3)
-        #expect(moduleAChipStyle(chips[0])?.background == ctx.tokens.pillBgSelected)
+        #expect(moduleAChipStyle(chips[0])?.background == nil)
         #expect(moduleAChipStyle(chips[2])?.background == nil)
+        #expect(moduleAChipMarker(chips[0]) == WorkspaceChipMarker(id: "1", isActive: true))
+        #expect(moduleAChipMarker(chips[2]) == WorkspaceChipMarker(id: "3", isActive: false))
         #expect(moduleAChipTextColor(chips[0]) == ctx.tokens.accentText)
         #expect(moduleAChipTextColor(chips[2]) == ctx.tokens.textMuted)
     }
@@ -172,6 +182,7 @@ struct ModuleATests {
         let chips = moduleAChips(WorkspacesModule.render(ctx))
         try #require(chips.count == 1)
         #expect(moduleAChipStyle(chips[0])?.background == nil)
+        #expect(moduleAChipMarker(chips[0]) == WorkspaceChipMarker(id: "4", isActive: false))
         #expect(moduleAChipTextColor(chips[0]) == ctx.tokens.textFaint)
         #expect(moduleAChipText(chips[0]) == "4")
     }

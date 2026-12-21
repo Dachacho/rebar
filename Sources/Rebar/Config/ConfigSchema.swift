@@ -161,7 +161,7 @@ enum ConfigSchema {
             layoutSection("layout.center", .layout, \Config.layout.center,
                 default: [], doc: "modules drawn in the center (moved aside for a notch)"),
             layoutSection("layout.right", .layout, \Config.layout.right,
-                default: [.module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"), .module("focus"), .module("wifi"), .module("battery"), .module("clock")],
+                default: [.module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"), .module("focus"), .module("wifi"), .module("battery"), .module("clock"), .module("settings")],
                 doc: "modules drawn on the right, in order"),
         ]
 
@@ -208,9 +208,9 @@ enum ConfigSchema {
                     range: .atLeast(0), doc: "maximum app icons drawn on the active workspace"),
                 enumeration("modules.workspaces.label", .module(name), \Config.modules.workspaces.label, default: .id,
                     doc: "id | none"),
-                enumeration("modules.workspaces.click", .module(name), \Config.modules.workspaces.click, default: .none,
+                enumeration("modules.workspaces.click", .module(name), \Config.modules.workspaces.click, default: .switch,
                     doc: "none | switch (mouse click on a workspace chip)"),
-                bool("modules.workspaces.scroll", .module(name), \Config.modules.workspaces.scroll, default: false,
+                bool("modules.workspaces.scroll", .module(name), \Config.modules.workspaces.scroll, default: true,
                     doc: "scroll wheel -> next/prev workspace"),
             ]
         case "front_app":
@@ -318,6 +318,7 @@ enum ConfigSchema {
         case "spacer": base = \Config.modules.spacer.common
         case "focus": base = \Config.modules.focus.common
         case "keyboard": base = \Config.modules.keyboard.common
+        case "settings": base = \Config.modules.settings.common
         default: base = \Config.modules.spacer.common
         }
         let prefix = "modules.\(name)."
@@ -349,6 +350,8 @@ enum ConfigSchema {
                 doc: "regular | medium | semibold | bold"),
             optionalDouble(prefix + "padding_x", section, base.appending(path: \.paddingX), range: .nonNegative,
                 doc: "left/right inset inside this module"),
+            optionalOnClick(prefix + "on_click", section, base.appending(path: \.onClick),
+                doc: "click action: default | none | open <app bundle id | file path | URL>"),
         ]
         return rows
     }

@@ -51,6 +51,36 @@ enum WifiShow: String, Sendable, Equatable, CaseIterable {
     case iconLabel = "icon+label"
 }
 
+/// `on_click` common key (SPEC §14.1): the module's own action, nothing, or `open <target>`.
+enum OnClickAction: Sendable, Equatable {
+    case defaultAction
+    case none
+    case open(String)
+
+    init?(rawValue raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed == "default" {
+            self = .defaultAction
+        } else if trimmed == "none" {
+            self = .none
+        } else if trimmed.hasPrefix("open ") {
+            let target = trimmed.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !target.isEmpty else { return nil }
+            self = .open(target)
+        } else {
+            return nil
+        }
+    }
+
+    var rawValue: String {
+        switch self {
+        case .defaultAction: "default"
+        case .none: "none"
+        case .open(let target): "open \(target)"
+        }
+    }
+}
+
 // MARK: - Rules (SPEC §14.8)
 
 enum PowerCondition: String, Sendable, Equatable, CaseIterable {
@@ -135,6 +165,7 @@ struct CommonModuleConfig: Sendable, Equatable {
     var font: String?
     var fontSize: Double?
     var paddingX: Double?
+    var onClick: OnClickAction?
 }
 
 struct WorkspacesConfig: Sendable, Equatable {
@@ -201,6 +232,10 @@ struct SpacerConfig: Sendable, Equatable {
     var common: CommonModuleConfig = CommonModuleConfig()
 }
 
+struct SettingsConfig: Sendable, Equatable {
+    var common: CommonModuleConfig = CommonModuleConfig()
+}
+
 struct FocusConfig: Sendable, Equatable {
     /// Off by default: the only reliable in-process source is `~/Library/DoNotDisturb/DB`
     /// (Full Disk Access). Decision 42.
@@ -252,6 +287,7 @@ struct ModuleConfigs: Sendable, Equatable {
     var spacer: SpacerConfig = SpacerConfig()
     var focus: FocusConfig = FocusConfig()
     var keyboard: KeyboardConfig = KeyboardConfig()
+    var settings: SettingsConfig = SettingsConfig()
     /// `[modules.custom.<id>]`, keyed by validated id (decision 43).
     var custom: [String: CustomModuleConfig] = [:]
 }
@@ -275,7 +311,7 @@ enum ModuleNames {
     static let all: [String] = [
         "workspaces", "front_app", "now_playing", "clock",
         "cpu", "ram", "battery", "wifi", "separator", "spacer",
-        "focus", "keyboard",
+        "focus", "keyboard", "settings",
     ]
 
     /// `custom.<id>` with a non-empty id.

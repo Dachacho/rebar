@@ -26,6 +26,8 @@ struct RenderElement: Sendable, Equatable {
     var weight: FontWeight?
     /// Hover message (SPEC §14.2 error dot). `nil` means no hover target.
     var tooltip: String?
+    /// Workspace chip metadata for hit-testing and the separate active capsule layer.
+    var workspaceChip: WorkspaceChipMarker?
 
     init(
         _ content: Content,
@@ -34,7 +36,8 @@ struct RenderElement: Sendable, Equatable {
         horizontalPadding: Double? = nil,
         rim: ColorPair? = nil,
         weight: FontWeight? = nil,
-        tooltip: String? = nil
+        tooltip: String? = nil,
+        workspaceChip: WorkspaceChipMarker? = nil
     ) {
         self.content = content
         self.background = background
@@ -43,7 +46,15 @@ struct RenderElement: Sendable, Equatable {
         self.rim = rim
         self.weight = weight
         self.tooltip = tooltip
+        self.workspaceChip = workspaceChip
     }
+}
+
+/// Identity of a workspace chip inside the workspaces module.
+struct WorkspaceChipMarker: Sendable, Equatable {
+    var id: String
+    /// True only when this chip is the selected capsule on this display (not paused).
+    var isActive: Bool
 }
 
 // MARK: - Module context
@@ -56,6 +67,8 @@ struct ModuleContext: Sendable {
     var now: Date
     var appearance: ColorAppearance
     var display: DisplayInfo
+    /// Modules hovered by the pointer on this display (e.g. `settings` hover → `text`).
+    var hoveredModules: Set<String> = []
 
     var tokens: ThemeTokens { resolved.theme.tokens }
     var bar: BarConfig { resolved.bar }
@@ -73,10 +86,13 @@ struct PillModel: Sendable, Equatable {
     /// Stable identity used by the renderer to diff and reuse layers.
     var key: String
     var elements: [RenderElement]
+    /// Module names grouped into this pill (left to right); drives click/hover actions.
+    var modules: [String]
 
-    init(key: String, elements: [RenderElement]) {
+    init(key: String, elements: [RenderElement], modules: [String] = []) {
         self.key = key
         self.elements = elements
+        self.modules = modules
     }
 }
 

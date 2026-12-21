@@ -76,6 +76,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 47 | Custom modules + control socket (2026-12-21) | `[modules.custom.<id>]` accepts `format` (default `"{text}"`), `private` (default false) and the common keys (`icon` is the slot's default symbol); ids are 1–64 ASCII letters/digits/`_`/`-`, starting alphanumeric, arbitrary count. Layout names them `"custom.<id>"` and must reference a declared id. The running bar serves `~/Library/Caches/rebar/rebar.sock` with mode `0600`, one newline-terminated request per connection (`get <id>`, `set <id> <json>`), `ok\n<payload>\n` / `error\n<message>\n` then close, off-main I/O; values live in memory only and unknown/undeclared ids return `error`. `rebar get <id>` prints `text=`, `icon=`, `color=`, `hidden=` lines. |
 | 48 | Spaceman-native details (2026-12-21) | Floating focused windows are matched from `debug.focused` against `workspace-state.json` `floating` (`[(PhysicalWindowId, WorkspaceId)]`, spaceman v0.3.11 `src/workspace/state.rs:63-92`, `src/model.rs:11-15`); if `focused` is absent (older replies) every workspace with a float shows the indicator. The workspaces error dot reads `status.last_error` (`src/app/app_loop/controls.rs:56-70`; failed window ops since PR #695, `src/app/app_loop/status_text.rs:100-119`), shows the message in a small hover tooltip until spaceman clears it or 30 s, and clears on the shared ticker (no faster polling). `gaps.top` (read-only from spaceman config, `top` else `outer` else 0) below bar height shows the far-right error badge once per (gap, height) for 30 s. |
 | 49 | Rules and privacy implementation (2026-12-21) | `[[rules]]` entries evaluate in order per display on the events their keys already have: power (`battery`/`ac` from IOKit power source), display (`builtin`/`external` from `CGDisplayIsBuiltin`), front app bundle id, and `privacy = true|false`; every key in `when` must match. Later matching rules override earlier `hide`/`show` for the same module. Names validate against built-in modules and `custom.<id>`. Hidden modules are removed before layout (`SectionBuilder`), so remaining pills keep layout order, section alignment, and gaps; a fully hidden group pill disappears. Privacy mode is manual only (decision 43). `rebar privacy on|off|toggle` sends `privacy <action>` over the owner-only `0600` Unix socket `~/Library/Caches/rebar/rebar.sock` (`ok\n<on|off>` / `error\n<message>`, same shape as spaceman's socket), and the right-click menu carries a Privacy mode checkbox. Privacy hides `now_playing`, the `front_app` name (icon stays), workspace app icons, and `[modules.custom.<id>]` with `private = true`; a faint `eye.slash` (`text_faint`) at the start of the right section marks the mode. |
+| 50 | Interaction implementation (2026-12-21) | A transparent non-activating interaction panel covers each bar minus a top 1 pt pass-through strip (verified fallback, SPEC §14.3) and forwards clicks/scroll/hover; the drawing panel ignores mouse events. Workspace chips carry a marker; the active capsule is a separate layer behind pill layers that glides 0.18 s ease-out (0.2, 0, 0, 1), jumping when the row changes. Hover/pressed highlight layers use `pill_bg`/`pill_bg_selected`. `on_click` resolves to `default | none | open <target>` (NSWorkspace, never a shell), with defaults per §14.1; built-in `settings` module (`slider.horizontal.3`, `text_faint`, hover `text`) posts the open-settings notification. Menu reveal detection uses `Window Server` layer >= 20 full-width top-edge windows via `CGWindowListCopyWindowInfo`; that display's content fades 0.15 s (instant under Reduce Motion). |
 
 ## 4. Architecture
 
@@ -118,7 +119,7 @@ Rules that keep memory low:
 
 ### 4.2 Windows
 
-- One `NSPanel` per display: borderless, non-activating, `canJoinAllSpaces` + `stationary`, never takes focus. Mouse events are ignored unless a mouse feature is enabled. Level is just above normal windows, below the auto-hidden native menu bar.
+- One `NSPanel` per display: borderless, non-activating, `canJoinAllSpaces` + `stationary`, never takes focus. It accepts mouse events through a transparent interaction panel covering the bar minus the top 1 pt; empty bar areas do nothing, right-click opens the native menu (decision 41). Level is just above normal windows, below the auto-hidden native menu bar.
 - A display whose bounds are covered by a fullscreen window (§3 decision 35) orders its panel out and returns it when fullscreen ends; panels on other displays stay visible.
 - Notch-aware: on displays with a notch, the center section moves out of the notch area automatically (option `notch = "avoid" | "ignore"`).
 
@@ -186,7 +187,7 @@ border    = false
 [layout]
 left   = ["workspaces", "now_playing"]
 center = []
-right  = ["front_app", "cpu", "ram", "keyboard", "focus", "wifi", "battery", "clock"]
+right  = ["front_app", "cpu", "ram", "keyboard", "focus", "wifi", "battery", "clock", "settings"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
@@ -194,8 +195,8 @@ pinned    = []            # always shown even if empty, e.g. ["1","2","3","4","5
 app_icons = "active"      # active | all | none   (true/false = all/none)
 max_icons = 3
 label     = "id"          # id | none
-click     = "none"        # none | switch
-scroll    = false         # scroll wheel → next/prev
+click     = "switch"      # none | switch
+scroll    = true          # scroll wheel → next/prev
 
 [modules.front_app]
 icon      = false         # true = app icon before the name
@@ -237,6 +238,10 @@ enabled = false           # off by default: Focus database needs Full Disk Acces
 [modules.separator]
 glyph = "│"
 
+[modules.settings]
+# on_click = "default"    # any module: default | none | open <bundle id | file path | URL>
+# slider.horizontal.3 at icon_size; text_faint, hover → text; click opens settings
+
 # Custom push slots (SPEC §14.7): define [modules.custom.<id>] and name it "custom.<id>" in [layout].
 # [modules.custom.status]
 # icon = "circle.fill"
@@ -252,7 +257,7 @@ glyph = "│"
 ### 6.2 Common per-module keys
 
 Every module table also accepts these. Omitted keys inherit from the theme:
-`hidden`, `font_weight`, `icon` (SF Symbol name), `icon_glyph` (literal glyph + `icon_font`, e.g. a Nerd Font), `icon_color`, `color`, `background`, `font`, `font_size`, `padding_x`.
+`hidden`, `font_weight`, `icon` (SF Symbol name), `icon_glyph` (literal glyph + `icon_font`, e.g. a Nerd Font), `icon_color`, `color`, `background`, `font`, `font_size`, `padding_x`, `on_click` (`"default"` | `"none"` | `"open <bundle id | file path | URL>"`).
 
 ### 6.3 Themes
 

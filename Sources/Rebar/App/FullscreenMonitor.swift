@@ -15,6 +15,7 @@ final class FullscreenMonitor {
     private let renderer: BarRenderer
     private let onSchedule: (@MainActor () -> Void)?
     private var hiddenDisplays: Set<String> = []
+    private var menuBarDisplays: Set<String> = []
     private var lastCheck = Date.distantPast
     private var settleDeadlines: [Date] = []
     private var isStarted = false
@@ -48,6 +49,10 @@ final class FullscreenMonitor {
     func stop() {
         isStarted = false
         settleDeadlines.removeAll()
+        if !menuBarDisplays.isEmpty {
+            menuBarDisplays = []
+            renderer.setMenuRevealedDisplays([])
+        }
         let center = NSWorkspace.shared.notificationCenter
         for token in tokens {
             center.removeObserver(token)
@@ -76,8 +81,13 @@ final class FullscreenMonitor {
         lastCheck = now
         let ownPID = getpid()
         let displays = renderer.displayFootprints
-        let windows = FullscreenDetector.onScreenWindows(ownPID: ownPID)
+        let windows = FullscreenDetector.allOnScreenWindows(ownPID: ownPID)
         let covered = FullscreenDetector.coveredDisplays(displays: displays, windows: windows, ownPID: ownPID)
+        let menuShown = MenuBarDetector.shownDisplays(displays: displays, windows: windows, ownPID: ownPID)
+        if menuShown != menuBarDisplays {
+            menuBarDisplays = menuShown
+            renderer.setMenuRevealedDisplays(menuShown)
+        }
         if covered != hiddenDisplays {
             hiddenDisplays = covered
             renderer.setHiddenDisplays(covered)

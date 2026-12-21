@@ -161,6 +161,18 @@ extension ConfigSchema {
             })
     }
 
+    static func optionalOnClick(
+        _ path: String, _ section: ConfigSection, _ keyPath: WritableKeyPath<Config, OnClickAction?>, doc: String
+    ) -> ConfigKey {
+        row(path, section, .string, default: nil, doc: doc,
+            get: { config in config[keyPath: keyPath].map { .string($0.rawValue) } },
+            set: { config, value in
+                if case .string(let raw) = value, let parsed = OnClickAction(rawValue: raw) {
+                    config[keyPath: keyPath] = parsed
+                }
+            })
+    }
+
     static func optionalColor(
         _ path: String, _ section: ConfigSection, _ keyPath: WritableKeyPath<Config, ColorPair?>, doc: String
     ) -> ConfigKey {

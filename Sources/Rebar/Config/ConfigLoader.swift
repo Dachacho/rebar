@@ -112,7 +112,12 @@ struct ConfigDecoder {
     func decodeValue(_ v: TOMLValue, for key: ConfigKey, in table: TOMLTable, customIDs: Set<String> = []) throws(ConfigError) -> ConfigValue {
         switch key.type {
         case .string:
-            return .string(try string(v, key.path))
+            let text = try string(v, key.path)
+            if key.name == "on_click", OnClickAction(rawValue: text) == nil {
+                let position = keyPosition(table, key.name, fallback: v.position)
+                throw fail("invalid value '\(text)' for \(key.path) (expected default, none, or open <target>)", position)
+            }
+            return .string(text)
         case .bool:
             return .bool(try bool(v, key.path))
         case .int:

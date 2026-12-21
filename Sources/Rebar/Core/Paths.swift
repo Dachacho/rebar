@@ -67,6 +67,9 @@ enum RebarPaths {
 
     /// Distributed notification posted by `rebar reload`.
     static let reloadNotificationName = "com.rebar.reload"
+    /// Hook for the settings window (milestone 12) and privacy mode (milestone 11).
+    static let openSettingsNotificationName = "com.rebar.openSettings"
+    static let privacyModeNotificationName = "com.rebar.privacyMode"
 
     /// Directory for user LaunchAgent plist installed by `rebar service install`.
     static var launchAgentURL: URL {

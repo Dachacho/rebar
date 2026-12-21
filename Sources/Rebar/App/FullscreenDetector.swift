@@ -51,6 +51,12 @@ enum FullscreenDetector {
     /// Reads visible on-screen normal-layer windows from the window server. Bounds, layer,
     /// alpha and owner PID are available without Screen Recording (kCGWindowName is never read).
     static func onScreenWindows(ownPID: Int32) -> [WindowFootprint] {
+        allOnScreenWindows(ownPID: ownPID).filter { $0.layer == 0 }
+    }
+
+    /// Every on-screen window from the window server, all layers, reduced to bounds, layer,
+    /// alpha and owner PID (used for fullscreen detection and menu-bar reveal detection).
+    static func allOnScreenWindows(ownPID: Int32) -> [WindowFootprint] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [NSDictionary] else {
             return []
@@ -58,7 +64,6 @@ enum FullscreenDetector {
         var windows: [WindowFootprint] = []
         for info in list {
             guard let layer = info[kCGWindowLayer] as? NSNumber,
-                  layer.intValue == 0,
                   let pid = info[kCGWindowOwnerPID] as? NSNumber
             else { continue }
             let ownerPID = pid.int32Value
@@ -70,7 +75,9 @@ enum FullscreenDetector {
                   bounds.width > 0,
                   bounds.height > 0
             else { continue }
-            windows.append(WindowFootprint(ownerPID: ownerPID, layer: 0, bounds: bounds, alpha: alpha))
+            windows.append(WindowFootprint(
+                ownerPID: ownerPID, layer: layer.intValue, bounds: bounds, alpha: alpha
+            ))
         }
         return windows
     }

@@ -34,7 +34,7 @@ enum SectionBuilder {
             guard !elements.isEmpty else { return nil }
             // Keep the original slot key when a rule hides one member of a group so existing
             // layers are reused; BarLayout recomputes geometry from the remaining elements.
-            return PillModel(key: names.joined(separator: "|"), elements: elements)
+            return PillModel(key: names.joined(separator: "|"), elements: elements, modules: shown)
         }
     }
 
@@ -43,6 +43,6 @@ enum SectionBuilder {
         let element = RenderElement(
             .symbol("eye.slash", size: resolved.bar.iconSize, color: resolved.theme.tokens.textFaint)
         )
-        return PillModel(key: privacyIndicatorKey, elements: [element])
+        return PillModel(key: privacyIndicatorKey, elements: [element], modules: [])
     }
 }

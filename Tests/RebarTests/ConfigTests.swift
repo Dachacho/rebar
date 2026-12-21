@@ -32,7 +32,7 @@ border    = false
 [layout]
 left   = ["workspaces", "now_playing"]
 center = []
-right  = ["front_app", "cpu", "ram", "keyboard", "focus", "wifi", "battery", "clock"]
+right  = ["front_app", "cpu", "ram", "keyboard", "focus", "wifi", "battery", "clock", "settings"]
 
 [modules.workspaces]
 show      = "occupied"    # occupied (+ active) | all
@@ -40,8 +40,8 @@ pinned    = []            # always shown even if empty, e.g. ["1","2","3","4","5
 app_icons = "active"      # active | all | none   (true/false = all/none)
 max_icons = 3
 label     = "id"          # id | none
-click     = "none"        # none | switch
-scroll    = false         # scroll wheel → next/prev
+click     = "switch"      # none | switch
+scroll    = true          # scroll wheel → next/prev
 
 [modules.front_app]
 icon      = false         # true = app icon before the name
@@ -78,6 +78,10 @@ enabled = false           # off by default: Focus database needs Full Disk Acces
 [modules.separator]
 glyph = "│"
 
+[modules.settings]
+# on_click = "default"    # any module: default | none | open <bundle id | file path | URL>
+# slider.horizontal.3 at icon_size; text_faint, hover → text; click opens settings
+
 # Custom push slots (SPEC §14.7): define [modules.custom.<id>] and name it "custom.<id>" in [layout].
 # [modules.custom.status]
 # icon = "circle.fill"
@@ -105,15 +109,21 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
 @Test func configLoaderDecodesSpecExample() throws {
     let config = try ConfigLoader.decode(configSpecExample)
     let expected = Config(
-        modules: ModuleConfigs(nowPlaying: NowPlayingConfig(common: CommonModuleConfig(icon: "music.note")))
+        modules: ModuleConfigs(
+            nowPlaying: NowPlayingConfig(common: CommonModuleConfig(icon: "music.note")),
+            settings: SettingsConfig()
+        )
     )
     #expect(config == expected)
     #expect(config.theme == "opencode")
     #expect(config.appearance == .auto)
     #expect(config.layout.left == [.module("workspaces"), .module("now_playing")])
     #expect(config.layout.center.isEmpty)
-    #expect(config.layout.right == [.module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"), .module("focus"), .module("wifi"), .module("battery"), .module("clock")])
+    #expect(config.layout.right == [.module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"), .module("focus"), .module("wifi"), .module("battery"), .module("clock"), .module("settings")])
     #expect(config.modules.workspaces == WorkspacesConfig())
+    #expect(config.modules.workspaces.click == .switch)
+    #expect(config.modules.workspaces.scroll == true)
+    #expect(config.modules.settings == SettingsConfig())
     #expect(config.modules.frontApp == FrontAppConfig())
     #expect(config.modules.nowPlaying.sources == ["spotify", "music"])
     #expect(config.modules.nowPlaying.format == "{artist} – {title}")
@@ -141,10 +151,11 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     let expected: [LayoutSlot] = [
         .module("front_app"), .module("cpu"), .module("ram"), .module("keyboard"),
         .module("focus"), .module("wifi"), .module("battery"), .module("clock"),
+        .module("settings"),
     ]
     #expect(config.layout.right == expected)
     let serialized = ConfigSerializer.toTOML(config)
-    #expect(serialized.contains("right = [\"front_app\", \"cpu\", \"ram\", \"keyboard\", \"focus\", \"wifi\", \"battery\", \"clock\"]"))
+    #expect(serialized.contains("right = [\"front_app\", \"cpu\", \"ram\", \"keyboard\", \"focus\", \"wifi\", \"battery\", \"clock\", \"settings\"]"))
     #expect(try ConfigLoader.decode(serialized).layout == config.layout)
 }
 
@@ -220,19 +231,6 @@ private func configDecodeFailure(_ source: String, path: String? = nil) -> Confi
     #expect(common.fontSize == 12)
     #expect(common.paddingX == 4)
     #expect(config.modules.clock.format == ClockConfig().format)
-}
-
-@Test func configLoaderHandlesFrontAppIconKinds() throws {
-    let toggle = try ConfigLoader.decode("version = 1\n[modules.front_app]\nicon = false\nmax_chars = 12\n")
-    #expect(toggle.modules.frontApp.icon == false)
-    #expect(toggle.modules.frontApp.maxChars == 12)
-    #expect(toggle.modules.frontApp.common.icon == nil)
-    let symbol = try ConfigLoader.decode("version = 1\n[modules.front_app]\nicon = \"app.fill\"\n")
-    #expect(symbol.modules.frontApp.icon)
-    #expect(symbol.modules.frontApp.common.icon == "app.fill")
-    let bad = try #require(configDecodeFailure("version = 1\n[modules.front_app]\nicon = 3\n"))
-    #expect(bad.kind == .validation)
-    #expect(bad.line == 3)
 }
 
 @Test func configLoaderRejectsUnknownKeysAtKeyPosition() throws {

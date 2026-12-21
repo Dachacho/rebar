@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 final class BarController {
     let store: ConfigStore
-    private let provider: SpacemanProvider
+    let provider: SpacemanProvider
     private let renderer: BarRenderer
     private let fullscreenMonitor: FullscreenMonitor
     private let appSource = AppSource()
@@ -18,7 +18,6 @@ final class BarController {
     let keyboardSource = KeyboardSource()
     var controlServer: ControlSocketServer?
     private let badges = SpacemanBadges()
-    let menuTarget = BarMenuTarget()
 
     var state = BarState()
     var privacy = PrivacyState()
@@ -30,6 +29,18 @@ final class BarController {
     private var workspaceRefreshInFlight = false
     private var workspaceRefreshPending = false
     private var changeTask: Task<Void, Never>?
+
+    var scrollStepper = ScrollStepper()
+    var hoveredModulesByDisplay: [String: Set<String>] = [:]
+    lazy var menuTarget: BarMenuTarget = {
+        let target = BarMenuTarget()
+        target.onSettings = { [weak self] in self?.openSettings() }
+        target.onPrivacy = { [weak self] in self?.togglePrivacyMode() }
+        target.onReloadConfig = { [weak self] in self?.store.reload() }
+        target.onOpenConfigFile = { [weak self] in self?.openConfigFile() }
+        target.onQuit = { NSApp.terminate(nil) }
+        return target
+    }()
 
     private var lastCpuRamSample = Date.distantPast
     private var lastClockMinute: Int?
@@ -54,6 +65,18 @@ final class BarController {
         self.renderer = renderer
         self.fullscreenMonitor = FullscreenMonitor(renderer: renderer) { [weak ticker] in ticker?.wake() }
         self.mediaSource = MediaSource(sources: store.config.modules.nowPlaying.sources)
+        renderer.onClick = { [weak self] display, region in
+            self?.handleClick(display: display, region: region)
+        }
+        renderer.onScroll = { [weak self] display, deltaY, inverted, timestamp in
+            self?.handleScroll(display: display, deltaY: deltaY, inverted: inverted, timestamp: timestamp)
+        }
+        renderer.onContextMenu = { [weak self] _, event in
+            self?.showContextMenu(event: event)
+        }
+        renderer.onHoverChange = { [weak self] display, modules in
+            self?.handleHoverChange(display: display, modules: modules)
+        }
     }
 
     // MARK: - Lifecycle
@@ -68,10 +91,6 @@ final class BarController {
             startControlServer()
         }
         registerObservers()
-        configureMenu()
-        renderer.onRightClick = { [weak self] event in
-            self?.presentContextMenu(with: event)
-        }
         store.onChange = { [weak self] in
             self?.updateFocusSource()
             self?.refreshGapWarning()
@@ -225,7 +244,8 @@ final class BarController {
                 state: renderState,
                 now: now,
                 appearance: appearance,
-                display: display
+                display: display,
+                hoveredModules: hoveredModulesByDisplay[display.uuid] ?? []
             )
             let sections = SectionBuilder.build(layout: store.config.layout, context: context)
             renderer.update(display: display, sections: sections, errorBadge: errorBadge)

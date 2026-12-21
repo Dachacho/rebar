@@ -17,6 +17,7 @@ enum ModuleEngine {
         case "spacer": return SpacerModule.render(context)
         case "focus": return FocusModule.render(context)
         case "keyboard": return KeyboardModule.render(context)
+        case "settings": return SettingsModule.render(context)
         default:
             let prefix = "custom."
             if name.hasPrefix(prefix) {

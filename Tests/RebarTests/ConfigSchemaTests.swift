@@ -47,7 +47,9 @@ private func schemaSource(for key: ConfigKey, assignment: String) -> String {
 private func validSchemaAssignment(for key: ConfigKey) -> String {
     switch key.type {
     case .string:
-        return key.name == "theme" ? "\"opencode\"" : "\"x\""
+        if key.name == "theme" { return "\"opencode\"" }
+        if key.name == "on_click" { return "\"default\"" }
+        return "\"x\""
     case .bool:
         return "false"
     case .int:

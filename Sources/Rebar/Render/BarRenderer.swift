@@ -9,7 +9,7 @@ private func makeBarCGColor(_ c: RGBA) -> CGColor {
 /// Owns one borderless panel per display and diffs pill layers against `BarSections`.
 @MainActor
 final class BarRenderer {
-    private struct RootDrawState: Equatable {
+    struct RootDrawState: Equatable {
         var color: RGBA
         var hairline: RGBA
         var hairlineWidth: Double
@@ -17,7 +17,7 @@ final class BarRenderer {
         var height: Double
     }
 
-    private final class PanelEntry {
+    final class PanelEntry {
         let uuid: String
         var screen: NSScreen
         var info: DisplayInfo
@@ -31,6 +31,19 @@ final class BarRenderer {
         var needsRender = true
         var contentScale: Double = 1
         var cgBounds: CGRect = .zero
+        // Interaction state (SPEC §14.1, §14.3).
+        var hitRegions: [BarHitRegion] = []
+        var scrollRegions: [CGRect] = []
+        var hoveredRegion: BarHitRegion?
+        var pressedRegion: BarHitRegion?
+        var hoveredModules: Set<String> = []
+        var capsuleLayer: CALayer?
+        var hoverLayer: CALayer?
+        var capsuleFrame: CGRect?
+        var capsuleChipID: String?
+        var capsuleChipIDs: [String]?
+        var capsuleVisible = false
+        var interactionWired = false
 
         init(uuid: String, screen: NSScreen, info: DisplayInfo, panel: BarPanel, cgBounds: CGRect) {
             self.uuid = uuid
@@ -41,16 +54,21 @@ final class BarRenderer {
         }
     }
 
-    private var entries: [String: PanelEntry] = [:]
-    private var resolved: ResolvedConfig?
-    private var appearance: ColorAppearance = .dark
+    var entries: [String: PanelEntry] = [:]
+    var resolved: ResolvedConfig?
+    var appearance: ColorAppearance = .dark
     private var isHidden = false
-    private var hiddenDisplays: Set<String> = []
+    var hiddenDisplays: Set<String> = []
+    var menuRevealedDisplays: Set<String> = []
     private let textRenderer = TextRenderer()
     private let iconCache = IconCache()
-    private let hover = BarHoverController()
-    /// Forwarded to every panel for the right-click menu (SPEC §14.1).
-    var onRightClick: ((NSEvent) -> Void)?
+    var hover = BarHoverController()
+
+    /// Interaction hooks wired by `BarController`.
+    var onClick: (@MainActor (DisplayInfo, BarHitRegion) -> Void)?
+    var onScroll: (@MainActor (DisplayInfo, Double, Bool, Double) -> Void)?
+    var onContextMenu: (@MainActor (DisplayInfo, NSEvent) -> Void)?
+    var onHoverChange: (@MainActor (DisplayInfo, Set<String>) -> Void)?
 
     init() {}
 
@@ -93,7 +111,6 @@ final class BarRenderer {
             } else {
                 let frame = Self.panelFrame(for: screen, barHeight: currentBarHeight)
                 let panel = BarPanel(frame: frame)
-                panel.onRightClick = { [weak self] event in self?.onRightClick?(event) }
                 let created = PanelEntry(
                     uuid: uuid,
                     screen: screen,
@@ -101,8 +118,8 @@ final class BarRenderer {
                     panel: panel,
                     cgBounds: cgBounds
                 )
-                hover.attach(created.panel, uuid: uuid)
                 entries[uuid] = created
+                wireInteraction(created)
                 entry = created
             }
             renderEntry(entry, forceRedraw: false)
@@ -110,9 +127,10 @@ final class BarRenderer {
 
         for uuid in entries.keys.filter({ !seen.contains($0) }) {
             hiddenDisplays.remove(uuid)
+            menuRevealedDisplays.remove(uuid)
             hover.remove(uuid: uuid)
             if let entry = entries.removeValue(forKey: uuid) {
-                entry.panel.orderOut(nil)
+                entry.panel.orderBarOut()
             }
         }
 
@@ -187,23 +205,34 @@ final class BarRenderer {
             if !enabled || covered { hover.dismiss(uuid: entry.uuid) }
             if enabled {
                 let targetAlpha: CGFloat = covered ? 0 : 1
-                if entry.panel.alphaValue != targetAlpha { entry.panel.alphaValue = targetAlpha }
+                if entry.panel.barAlpha != targetAlpha { entry.panel.barAlpha = targetAlpha }
                 if !entry.isOrderedFront || (!covered && !entry.panel.isOnActiveSpace) {
-                    if entry.isOrderedFront { entry.panel.orderOut(nil) }
-                    entry.panel.orderFrontRegardless()
+                    if entry.isOrderedFront { entry.panel.orderBarOut() }
+                    entry.panel.orderBarFrontRegardless()
                     entry.isOrderedFront = true
                 }
+                if covered { clearInteractionState(entry) }
             } else if entry.isOrderedFront {
-                entry.panel.orderOut(nil)
+                entry.panel.orderBarOut()
                 entry.isOrderedFront = false
+                clearInteractionState(entry)
             }
         }
     }
 
     private func applyPanelFrame(_ entry: PanelEntry) {
         let frame = Self.panelFrame(for: entry.screen, barHeight: currentBarHeight)
-        if entry.panel.frame != frame {
-            entry.panel.setFrame(frame, display: true)
+        entry.panel.applyFrame(frame)
+    }
+
+    /// Per-display fade under the native menu bar (SPEC §14.3).
+    func setMenuRevealedDisplays(_ revealed: Set<String>) {
+        guard revealed != menuRevealedDisplays else { return }
+        menuRevealedDisplays = revealed
+        for entry in entries.values {
+            let shown = revealed.contains(entry.uuid)
+            entry.panel.setMenuRevealed(shown)
+            if shown { clearInteractionState(entry) }
         }
     }
 
@@ -265,10 +294,12 @@ final class BarRenderer {
             sections: entry.sections, errorBadge: entry.errorBadge,
             bar: bar, pill: pill, resolved: resolved, geometry: geometry, text: textRenderer
         )
+        ensureDecorationLayers(entry: entry)
         let hoverFont = ResolvedFont(name: bar.font, size: bar.fontSize, weight: bar.fontWeight)
         hover.update(uuid: entry.uuid, panel: entry.panel, screen: entry.screen, laidOut: laidOut,
                      tokens: tokens, appearance: appearance, font: hoverFont)
         diffLayers(entry: entry, laidOut: laidOut, bar: bar, pill: pill, tokens: tokens, scale: scale, redrawAll: redrawAll)
+        updateInteractionGeometry(entry: entry, laidOut: laidOut, bar: bar, pill: pill, tokens: tokens, scale: scale)
     }
 
     private func diffLayers(
@@ -302,7 +333,7 @@ final class BarRenderer {
                 entry.layers[key] = created
                 layer = created
                 isNew = true
-                created.add(Self.appearFade, forKey: "appear")
+                if !Motion.reduceMotion { created.add(Self.appearFade, forKey: "appear") }
             }
 
             if isNew || redrawAll {
@@ -346,10 +377,19 @@ final class BarRenderer {
         layer.masksToBounds = false
         switch barStyle {
         case .pills:
-            layer.backgroundColor = makeBarCGColor(tokens.pillBg.resolve(appearance))
-            layer.cornerRadius = item.cornerRadius
-            layer.borderWidth = item.border ? 1 / scale : 0
-            layer.borderColor = item.border ? makeBarCGColor(tokens.pillBorder.resolve(appearance)) : nil
+            // The active workspace capsule is its own layer behind the chips; keep the
+            // workspaces pill transparent in pills style so that capsule stays visible.
+            if item.model.modules.contains("workspaces") {
+                layer.backgroundColor = CGColor.clear
+                layer.cornerRadius = 0
+                layer.borderWidth = 0
+                layer.borderColor = nil
+            } else {
+                layer.backgroundColor = makeBarCGColor(tokens.pillBg.resolve(appearance))
+                layer.cornerRadius = item.cornerRadius
+                layer.borderWidth = item.border ? 1 / scale : 0
+                layer.borderColor = item.border ? makeBarCGColor(tokens.pillBorder.resolve(appearance)) : nil
+            }
         case .solid, .none:
             layer.backgroundColor = CGColor.clear
             layer.cornerRadius = 0
@@ -357,41 +397,4 @@ final class BarRenderer {
             layer.borderColor = nil
         }
     }
-
-    // MARK: - Snapshot
-
-    struct SnapshotImage {
-        let displayName: String
-        let screen: NSScreen
-        let appearance: ColorAppearance
-        let scale: Double
-        let image: CGImage
-        let blur: Bool // window server draws the blur; snapshots approximate it with a tint
-    }
-
-    /// Renders each display's layer tree into an image without the window server.
-    func snapshotImages() -> [SnapshotImage] {
-        let ordered = entries.values.sorted { $0.info.isMain && !$1.info.isMain }
-        return ordered.compactMap { entry in
-            let root = entry.panel.rootLayer
-            let scale = Double(entry.screen.backingScaleFactor)
-            let width = Int((Double(root.bounds.width) * scale).rounded())
-            let height = Int((Double(root.bounds.height) * scale).rounded())
-            guard width > 0, height > 0,
-                  let space = CGColorSpace(name: CGColorSpace.sRGB),
-                  let context = CGContext(
-                    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                    space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                  )
-            else { return nil }
-            context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
-            Self.displayTree(root)
-            root.render(in: context)
-            guard let image = context.makeImage() else { return nil }
-            let blur = (resolved?.bar.blur ?? false) && resolved?.bar.style == .solid
-            return SnapshotImage(displayName: entry.info.name, screen: entry.screen, appearance: appearance, scale: scale, image: image, blur: blur)
-        }
-    }
-
-    private static func displayTree(_ layer: CALayer) { layer.displayIfNeeded(); layer.sublayers?.forEach(displayTree) }
 }

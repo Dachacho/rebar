@@ -26,10 +26,6 @@ final class BarHoverController {
     private var hoverPoint: CGPoint?
     private let tooltip = BarTooltip()
 
-    func attach(_ panel: BarPanel, uuid: String) {
-        panel.onHover = { [weak self] point in self?.handle(uuid: uuid, point: point) }
-        panel.onHoverExit = { [weak self] in self?.exit(uuid: uuid) }
-    }
 
     func update(
         uuid: String,
