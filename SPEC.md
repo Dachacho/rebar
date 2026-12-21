@@ -3,26 +3,25 @@
 A tiny native macOS status bar built to sit on top of [spaceman](https://github.com/anomalyco/spaceman).
 One process, one TOML file, ≤ 20 MB with everything on.
 
-Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ items were checked against spaceman 0.3.11 and the rune theme; settled details are recorded in §3 and the sections they affect.
+Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ items were checked against spaceman 0.3.11 and the rune theme; settled details are recorded in §3 and the sections they affect. Milestone 5 verified the remaining v0.1 unknowns (menu-bar signal, Focus source, screen-sharing signal, spaceman error wire format, bench vs `ps` CPU time); findings are in §13 and decisions 41–44.
 
 ---
 
 ## 1. Goals
 
 1. **Low memory as a hard rule.** With every module enabled, on 2 displays, RSS/phys_footprint stays **≤ 20 MB**, and idle CPU stays at ~0%. That's roughly what `spaceman-agent` itself uses.
-2. **One settings file.** Everything is customized in `config.toml`. No scripts, no plugin folder, no rc file. The config works like spaceman's: `version = 1`, unknown keys are rejected, edits apply live, and a broken edit keeps the last valid config.
+2. **One source of truth.** Everything is customized in `config.toml`, by hand or through the settings window (§14.9), which edits the same file and keeps your comments. No scripts, no plugin folder, no rc file. The config works like spaceman's: `version = 1`, unknown keys are rejected, edits apply live, and a broken edit keeps the last valid config.
 3. **Clean by default.** Out of the box it follows Anomaly's design laws (`docs/research/anomaly-design.md`): OpenCode neutrals, one sparse accent, 4 pt geometry, quiet system type, calibrated status colour, tested contrast, light and dark. `system` (native macOS) and `carbonfox` are one line away. Every look decision can be overridden from the file.
 4. **Spaceman first.** Workspace state comes straight from spaceman. Other window managers can be added later behind an adapter, but v1 ships spaceman only.
 
-## 2. Non-goals (v1)
+## 2. Non-goals (v0.1)
 
-- Popups/dropdowns (calendar, battery details, …).
-- User scripts (`command` module). The config schema leaves room for it later.
-- Volume, keyboard layout, Focus/DND modules.
-- A settings window. The file is the UI.
+- Calendar events or meetings. The clock popup is a plain month calendar (decision 37).
+- Showing the front app's menus inside rebar (needs Accessibility). The native auto-hide menu bar covers File/Edit (decision 38).
+- An opencode/agent status module, a theme or plugin store, a per-app sound mixer, an edit-in-place GUI, web widgets.
 - Moving third-party menu bar icons into the bar.
-- AeroSpace/yabai adapters. Only the protocol exists in v1.
-- Public distribution (signing, notarization, Homebrew cask). v1 is for personal use.
+- AeroSpace/yabai adapters. Only the protocol exists.
+- Network access of any kind, telemetry, auto-update.
 
 ## 3. Decisions log
 
@@ -34,7 +33,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 4 | Stack | Swift 6 + AppKit + Core Animation/CoreText. **No SwiftUI** (adds ~10–20 MB). No web views. No embedded scripting language. |
 | 5 | Extensibility | Built-in modules only for v1. |
 | 6 | Modules v1 | workspaces, front_app, now_playing, clock, cpu, ram, battery, wifi, separator, spacer |
-| 7 | Mouse | Off by default. Optional `click = "switch"` and `scroll = true` on workspaces. |
+| 7 | Mouse | Off by default. Optional `click = "switch"` and `scroll = true` on workspaces. (Superseded by 40.) |
 | 8 | Look | Default theme `opencode` (decision 31, Anomaly design); `system` (native macOS) and `carbonfox` (old SketchyBar config) are presets. Everything can be overridden. |
 | 9 | Displays | One bar per display. Option `displays = "main"`. |
 | 10 | Audience | Personal first, public later. |
@@ -63,6 +62,15 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 33 | Even spacing (2026-12-21) | Measured from snapshots: module gap 16, inside a module 4 (icon–text, date–time). Workspaces: one 12 pt gap between digits and between the active capsule edge and its neighbours; only the active capsule is padded (6 pt). `cpu` and `ram` are back in the default right side. spaceman `gaps.top = 32`. |
 | 34 | Wi-Fi in default layout (2026-12-21) | Wi-Fi is in the default right side between `ram` and `battery` (macOS order: signal/battery/clock at the far right). Out of the box the default layout is `left = ["workspaces", "now_playing"]`, `center = []`, `right = ["front_app", "cpu", "ram", "wifi", "battery", "clock"]`, so `wifi` renders without a config file. |
 | 35 | Fullscreen hides the bar (2026-12-21) | A display's bar hides (`alphaValue = 0`, skipping redraws while keeping desktop Space attachment so exit is instant) while a visible on-screen layer-0 window from another process covers that display's bounds (`CGWindowListCopyWindowInfo`, reading only owner PID, layer, alpha and bounds — no `kCGWindowName`, so no Screen Recording or Accessibility grant). Native fullscreen apps and fullscreen browser video both qualify; overlays (menu bar, Dock, wallpaper) and transparent windows (`alpha <= 0`) are ignored. Per display: other displays keep their bar. Checked on app activation, active-space change, app termination and display resync/wake, with short post-animation settle re-checks and a 5 s shared-ticker fallback. |
+| 36 | v0.1 scope (2026-12-21) | v0.1 = §14: interaction, spaceman-native state, popups, Focus and keyboard modules, `rebar set`, rules, privacy mode, settings window, `rebar init`, Homebrew, two displays + notch, honest bench, then a polish pass. Chosen after comparing StableBar, SketchyBar, Barik and simple-bar; what none of them have: real spaceman support, spaceman errors in the bar, published footprint, contrast-tested themes, privacy mode, push-only custom modules. |
+| 37 | No calendar events (2026-12-21) | The user doesn't use Calendar. Clock popup = month calendar only; no EventKit, no permission prompt. |
+| 38 | Menu reveal (2026-12-21) | Keep macOS's own auto-hide menu bar for File/Edit; rebar only gets out of its way (§14.3). No Accessibility. |
+| 39 | Settings window (2026-12-21) | A spaceman-style AppKit settings window edits `config.toml` in place, preserving comments and order. Opened from a settings button in the bar, the right-click menu or `rebar settings`. Exists only while open. Supersedes "the file is the UI". |
+| 40 | Mouse on (2026-12-21) | Supersedes 7 and 24: panels accept mouse events (still non-activating). Workspaces default to `click = "switch"`, `scroll = true`. Default right side becomes `["front_app", "cpu", "ram", "keyboard", "focus", "wifi", "battery", "clock", "settings"]` (keyboard and focus hide themselves when there's nothing to show). |
+| 41 | Menu bar signal (2026-12-21) | Verified on macOS 15.8.4: a mouse-enabled non-activating panel at level 23 receives clicks/moves without becoming key and does not stop the native auto-hide menu bar revealing at the top edge, so no 1 pt pass-through strip is needed. The shown menu bar is a `Window Server` layer-24 window at the display's top edge in `CGWindowListCopyWindowInfo(.optionOnScreenOnly)`; hidden it is absent (present only in `.optionAll` at `y = -height`, `on = false`). Per-display fade uses that metadata (owner/layer/bounds/alpha only; no `kCGWindowName`, no Screen Recording/Accessibility). Trigger checks with permission-free mouse-move monitoring (global monitor + bar tracking area; global monitor skips rebar's own events) plus short shared-ticker settle checks; no steady polling. |
+| 42 | Focus source (2026-12-21) | The only reliable source is `~/Library/DoNotDisturb/DB/Assertions.json` + `ModeConfigurations.json`, which requires Full Disk Access (TCC-protected; EPERM without it). `INFocusStatusCenter` is not permission-free (Focus Status prompt + Communication Notifications entitlement; unauthorized it silently returns `isFocused = false`), and private `DoNotDisturb.framework` XPC fails with a BSServiceConnection error without Control Center's entitlement. `focus` is off by default (opt-in only with Full Disk Access); `doctor` explains the grant and disabled state. |
+| 43 | Privacy auto removed (2026-12-21) | No reliable in-process, permission-free public signal exists for another app's screen sharing/recording (AppKit/CoreGraphics/ScreenCaptureKit have no capture-state query; `CGDisplayIsCaptured` is legacy `CGDisplayCapture` only; `CGPreflightScreenCaptureAccess` reports only rebar's own grant; private SkyLight watcher symbols are undocumented and not used). `privacy.auto` is removed; privacy mode ships with the manual toggle only. |
+| 44 | Spaceman error source (2026-12-21) | Read `last_error` (string or `null`) from the existing `status` reply JSON (`ok\n{...}\n`, spaceman v0.3.11 `src/app/app_loop/controls.rs:56-70`, field line 67; wire format `src/control.rs:128-156, 215-237`). Failed window operations are not `error\n` replies: they arrive as `last_error` strings `"<n> window operation failed"` / `"<n> window operations failed"` (`src/app.rs:116-133`), set on partial worker failure (`src/app/app_loop/status_text.rs:100-113`) and cleared by the next clean cycle (`:112-114`) or when tiling stops (`src/app/app_loop.rs:615-616`). `last_error` is a general agent error string; the badge uses the existing refresh signals and a 30 s TTL. |
 
 ## 4. Architecture
 
@@ -329,16 +337,138 @@ A build that goes over a budget is a bug, not a trade-off.
 
 ## 12. Milestones
 
-Status: milestones 0–4 are implemented (MVP); mouse features, two-display verification and the §5 items remain open.
+Status: milestones 0–4 are implemented (MVP). v0.1 is milestones 5–14, specified in §14. One milestone per task; each ends with `scripts/check`, dark + light snapshots and an updated SPEC (§6.1 example + `ConfigTests` copy for every new key, a decisions row for anything decided along the way).
 
 0. **Verify** (no product code yet): learn the socket wire format from spaceman's source; confirm `workspace-state.json` changes on switch; confirm CWWiFiClient RSSI without Location; measure an empty AppKit panel's footprint to know the starting baseline.
 1. **Skeleton:** SwiftPM project, one panel per display, config loading/validation/live reload, `opencode` theme, clock module. Budget check.
 2. **Spaceman:** provider, workspaces module with app icons, front_app.
 3. **The rest:** now_playing, cpu, ram, battery, wifi, separator/spacer, carbonfox preset.
 4. **Daily-drivable:** `doctor`, `service`, `bench`, notch handling, failure states. Replace SketchyBar.
-5. **Later:** `subscribe` request filed upstream with spaceman, mouse features polish, `command` module, popups, AeroSpace adapter, signing + Homebrew cask, final name check.
+5. **Verify v0.1 unknowns** (findings into §13, no product code): §14.3 menu reveal with mouse-enabled panels and a menu-bar-shown signal; §14.6 Focus source; §14.8 screen-sharing signal; §14.2 spaceman error source (read spaceman's `src/control.rs` and the `status` command, cite file:line); §14.13 bench vs `ps` CPU-time mismatch.
+6. **Config schema + `rebar init`** (§14.10). No behaviour change.
+7. **Interaction:** mouse-enabled panels, workspace click/scroll, capsule glide, hover/pressed, `on_click`, right-click menu, `settings` module, menu reveal (§14.1, §14.3, §14.4).
+8. **Spaceman-native:** floating, paused, spaceman errors (§14.2).
+9. **Popups:** host + clock, cpu, ram, battery (§14.5).
+10. **New modules:** `focus`, `keyboard`, `custom` + `rebar set`/`get` (§14.6, §14.7).
+11. **Rules and privacy mode** (§14.8).
+12. **Settings window** with the format-preserving editor (§14.9).
+13. **Ship-ready:** two displays + notch, honest bench, Homebrew tap (§14.11–§14.13).
+14. **Polish pass and v0.1.0** (§14.14).
 
 ## 13. Open questions
 
-- Is a native auto-hide menu bar over rebar acceptable when it slides down? (It covers rebar while it's shown. That was the same with SketchyBar.)
+- Is a native auto-hide menu bar over rebar acceptable when it slides down? For v0.1: yes, and rebar fades under it (§14.3).
 - Should `now_playing` also support browsers? (No reliable public API since macOS 15.4. Assumed **no**.)
+
+### Milestone 5 findings (2026-12-21, macOS 15.8.4 arm64, two displays, menu bar auto-hide on)
+
+1. **Menu reveal and menu-bar-shown signal (§14.3, decision 41).**
+   - **Reveal with mouse-enabled panel:** a borderless non-activating `NSPanel` at `NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) - 1)` (layer 23), `ignoresMouseEvents = false`, covering the top 28 pt of the main display, received `mouseDown`/`mouseUp`/`mouseMoved`/tracking-area events without becoming key (`isKeyWindow == false`). Moving the pointer to `y = 1` still revealed the native auto-hide menu bar over it. On macOS 15.8.4 the top 1 pt pass-through fallback is not needed.
+   - **Signal:** `CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)` shows the shown menu bar as a window with `kCGWindowOwnerName = "Window Server"`, `kCGWindowLayer = 24` (`kCGMainMenuWindowLevel`), `kCGWindowAlpha = 1`, `kCGWindowIsOnscreen = true`, full display width, at the display's top edge (measured main display: `bounds = (0, 0, 1920, 24)`). When hidden it is absent from `.optionOnScreenOnly`; `.optionAll` shows the same window at `bounds = (0, -24, 1920, 24)` with `on = false`. No `kCGWindowName`, Screen Recording, or Accessibility grant was needed.
+   - **Per display:** map each on-screen `Window Server` layer-24 window whose bounds touch that display's top edge. Filter owner `"Window Server"` (avoid other apps' layer-24 windows such as `screencaptureui`) and do not hardcode height 24 (notched displays vary). On this Mac only the main display has a menu bar window because Displays have separate Spaces is off; with separate Spaces expect one per display and match by bounds.
+   - **Trigger:** no public notification fires for menu bar show/hide. `NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved])` delivered mouse moves; it is documented to need no permission for mouse events (`CGPreflightListenEventAccess`/Accessibility only gates key events). It does not receive events sent to rebar's own panel; the bar's tracking area receives those (both delivery paths verified). Check `CGWindowListCopyWindowInfo` only when the pointer enters/exits the top band, with short shared-ticker settle re-checks (~0.1/0.3/0.6 s) for the reveal/hide animation and no steady polling. Fade that display's bar content alpha to 0 over 0.15 s while shown; restore on hidden.
+
+2. **Focus source (§14.6, decision 42).**
+   - **Only working source needs Full Disk Access:** `~/Library/DoNotDisturb/DB/Assertions.json` (active assertions; active mode identifier) and `~/Library/DoNotDisturb/DB/ModeConfigurations.json` (mode names/symbols). The directory is TCC-protected. Measured from a process without FDA: both reads fail with `NSCocoaErrorDomain` 257 ("The file ... couldn't be opened because you don't have permission to view it"); shell `ls` gets `EPERM`. `~/Library/Preferences/com.apple.donotdisturbd.plist` is readable but only contains CloudKit cache, not Focus state. Note: time-scheduled Focus modes may not create an assertion record; an opt-in implementation should also evaluate enabled schedule windows from `ModeConfigurations.json`.
+   - **`INFocusStatusCenter` (Intents, macOS 12+) rejected:** not permission-free. It requires `requestAuthorization` (Focus Status permission prompt) and the Communication Notifications entitlement; with `authorizationStatus == 0` (`.notDetermined`) reading `focusStatus.isFocused` silently returned `Optional(false)` (a false negative when focused), and it exposes only a boolean, not the mode. A bare SwiftPM CLI has no entitlements.
+   - **Private `DoNotDisturb.framework` rejected:** `DNDStateService`/`DNDState`/`DNDModeConfigurationService` load, but `queryCurrentStateWithError:` returns `BSServiceConnectionErrorDomain` code 3, `"XPC error received on message reply handler"` without Control Center's entitlement. Undocumented and entitlement-gated.
+   - **Result/decision 42:** `focus` is off by default; it is opt-in only when the user grants Full Disk Access, and `rebar doctor` explains the grant and why the module is off. No permission-free source exists.
+
+3. **Screen-sharing/recording signal (§14.8, decision 43).**
+   - **No reliable public in-process signal:** AppKit/CoreGraphics/ScreenCaptureKit have no "another app is capturing the screen" query. `UIScreen.isCaptured` is iOS only; `CGDisplayIsCaptured` is deprecated (macOS 10.9) and only reports the legacy `CGDisplayCapture` exclusive display capture, not screen recording; `CGPreflightScreenCaptureAccess` reports only rebar's own Screen Recording grant; `kCGWindowSharingState` and `NSWindow.hasActiveWindowSharingSession` are per-window sharing, not global capture; `CGSessionCopyCurrentDictionary` has no capture key (measured keys only session/login fields). Process-presence checks are not a reliable signal (`replayd` is always running). Window-list heuristics cannot identify the capture indicator without private/title data.
+   - **Private SkyLight symbols:** `SLSIsScreenWatcherPresent` / `CGSIsScreenWatcherPresent` and `SLSRegisterNotifyProc` exist on macOS 15.8.4 and are callable without TCC (a no-TCC launchd probe returned `false` while idle), and community tools use them to track the system capture indicator. They are private, undocumented, outside the AppKit/Core Animation/CoreText stack, and were not verified against an active capture here; not a shipping dependency.
+   - **Result/decision 43:** `privacy.auto` is removed; privacy mode ships with the manual toggle only (right-click menu, `rebar privacy on|off|toggle`).
+
+4. **Spaceman error source and wire format (§14.2, decision 44).**
+   - **Source:** spaceman v0.3.11 (tag `505f93b`; identical lines at HEAD `1f956bd`). Control socket `~/Library/Application Support/Spaceman/control.sock`. Client sends one newline-terminated command line (max 4096 bytes, `src/control.rs:26`), half-closes write; server accepts one request per connection, replies `ok\n<payload>\n` or `error\n<message>\n`, then closes (`src/control.rs:128-156` `send`, `:215-237` `handle_client`, `:239-251` `read_command`). Request read timeout 250 ms, response timeout 5 s, client timeout 6 s (`src/control.rs:26-29`); max 4 concurrent clients, excess gets `error\nSpaceman control server is busy; retry shortly` (`src/control.rs:158-160, 196-202`). `status` parses to `Command::Status` at `src/control.rs:272`.
+   - **`status` reply:** `src/app/app_loop/controls.rs:56-70` builds compact JSON with `mode` (`automatic`/`paused`/`restoring`/exit label), `busy` (bool), `last_error` (string or `null`, line 67), `active_workspaces` (array). Measured live reply: `ok\n{"active_workspaces":[3,6],"busy":true,"last_error":null,"mode":"automatic"}\n`. Parse the JSON after `ok\n`; key order is not part of the contract.
+   - **Errors vs `last_error`:** transport failures (unknown command, invalid arguments, busy, stopping, timeout) use `error\n<message>\n`; failed tiling/window operations arrive in the `ok` JSON as `last_error`. Format: `"1 window operation failed"` / `"<n> window operations failed"` (`src/app.rs:116-123`), recognized by `is_window_operations_failed_error` (`src/app.rs:124-133`). `worker_status_update` stores it when a cycle ends with failed operations (`src/app/app_loop/status_text.rs:100-113`; retained update/shortcut errors win, `:101-109`), keeps it across cancelled cycles (`:85-95`), and clears it on the next clean cycle (`:112-114`) or when tiling stops/pause/quit/restart (`clear_window_operations_failed_error`, `src/app/app_loop.rs:615-616`). `last_error` is a general agent error string (`Update failed:`, `Shortcuts not applied:`, Accessibility required, hotkey/worker messages also use it); window-operation failures are identifiable by the pattern. Rebar already reads `status` in `SpacemanProvider.snapshot()`; no new poll is needed. Badge: show when non-null, clear on null or after 30 s, and treat a changed message as a new error.
+
+5. **Bench vs `ps` CPU time (§14.13).**
+   - **Current measurement:** `rebar bench [seconds]` (`BenchCommand.measure`) samples `BarProcess.sample(pid)` from `proc_pid_rusage(RUSAGE_INFO_V4)`: `ri_phys_footprint`, CPU = `ri_user_time + ri_system_time` scaled from Mach ticks with `mach_timebase_info`, wall = `clock_gettime_nsec_np(CLOCK_MONOTONIC)`. Each iteration calls `Thread.sleep(forTimeInterval: 1.0)`, takes one sample, computes `deltaCPU/deltaWall*100`, and feeds `statistics` (min/avg/max). So the printed **avg is the unweighted mean of per-interval ratios**, not the whole-window ratio, and no total CPU time is printed.
+   - **No timebase bug remains:** on this macOS 15.8.4 arm64 machine `mach_timebase_info` is 125/3 (24 MHz ticks). A 100% CPU burner sampled for 5.017 s gave raw ticks 117,378,712 → scaled 4.890780 s = 97.49% CPU; `ps -p PID -o cputime=` went from `0:00.29` to `0:05.20` (Δ 4.91 s) — matches within 0.02 s (0.4%). Treating raw ticks as ns would under-report by 41.7x to 2.34%.
+   - **Why `ps` looks mismatched:** (a) `ps -o cputime`/`time` is **cumulative since process launch**, including startup/first-frame/render work before the bench window, formatted `M:SS.ss` with 10 ms resolution; compare a **delta** before/after the bench, not the absolute value. (b) Quantization: a live rebar sample had 6.41 ms CPU over 5.025 s (0.128%), while `ps cputime` stayed `0:03.85` before and after (6 ms < 10 ms step); a 60 s window at 0.04% is only 24 ms, so `ps` shows 0.02–0.03 s. (c) Current `BenchCommand` averages per-second percentages unweighted; if `Thread.sleep` intervals vary (load/system nap), its avg differs from `(cpuEnd − cpuStart)/(wallEnd − wallStart)` and from the `ps` delta. (d) `ps` absolute includes earlier history, e.g. a 1h14m old bar at `0:03.81` averages 0.086% lifetime while a clean 60 s bench can read 0.04%.
+   - **Recommendations (§14.13):** report `avg = (cpuEnd − cpuStart)/(wallEnd − wallStart)*100` over the whole window from the first/last `proc_pid_rusage` samples; keep per-second samples only for `max`; print total CPU time and wall duration (e.g. `24 ms / 60.0 s`) so it can be compared directly to a `ps -p PID -o cputime=` delta; pin the comparison command and window length in README. Low-CPU bench windows need ≥ 60 s because `ps` is 10 ms quantized.
+
+## 14. v0.1 features
+
+Rules for every item: AppKit + Core Animation only, no new processes, no network, no new dependencies, every new key gets a default + §6.1 entry + validation test, budgets in §10 still hold with every module on and the settings window closed. Motion is only what this section names; all of it is instant when *Reduce motion* is on (`NSWorkspace.accessibilityDisplayShouldReduceMotion`).
+
+### 14.1 Interaction
+- Panels accept mouse events but stay non-activating (never take focus, never become key). Empty bar areas do nothing.
+- **Workspaces:** click a chip → `switch <id>`; scroll → `next`/`prev` (one step per 40 pt of accumulated delta, natural-scroll aware, max one step per 120 ms). Defaults `click = "switch"`, `scroll = true` (decision 40).
+- **Capsule glide:** the active capsule is its own layer, not part of a chip. On an active-workspace change it moves and resizes to the new chip in 0.18 s, ease-out (`CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)`). Chips never move. If the workspace row itself changes (chips added/removed), no glide: it jumps.
+- **Hover:** a clickable module gets a `pill_bg` capsule (radius `pill.radius`, height `pill.height`) while hovered; pressed = `pill_bg_selected`. No hover on non-clickable modules. Tracking areas only, no polling.
+- **`on_click`** (new common key, §6.2): `"default"` (the module's own action: popup or switch), `"none"`, or `"open <target>"` where target is an app bundle id, a file path or a URL (`x-apple.systempreferences:…`). Opened with `NSWorkspace.open`, never a shell. Defaults: wifi → Wi-Fi settings, focus → Focus settings, keyboard → Keyboard settings, front_app → none, clock/cpu/ram/battery → popup.
+- **Right-click anywhere on the bar:** a native `NSMenu`: Settings…, Privacy mode (checkbox), Reload config, Open config file, Quit rebar.
+
+### 14.2 Spaceman-native
+- **App icons:** already shipped (`app_icons`). Keep.
+- **Floating:** a workspace whose focused window is floating shows a faint `square.on.square` 10 pt after its label (from `workspace-state.json` `floating`).
+- **Paused:** already dims; add a faint `pause.fill` at the end of the workspaces module while paused.
+- **Spaceman errors:** spaceman reports failed window operations in the `status` reply JSON `last_error` field (`ctl status`, anomalyco/spaceman PR #695; exact source and wire format in §13, decision 44). When an error appears: the workspaces module shows a `danger` dot after the last chip; hovering it shows the message in a small popup (§14.5 host); it clears when spaceman clears it, or after 30 s. Never polls faster than the existing signals.
+- **Settings sync:** if spaceman's `gaps.top` < `bar.height`, the error badge says so once (`doctor` already checks it).
+
+### 14.3 Menu reveal (decision 38)
+- macOS's own auto-hide menu bar provides File/Edit. Verified in milestone 5 (§13, decision 41): moving the pointer to the top edge still reveals it while rebar's panel accepts mouse events; the top 1 pt pass-through fallback is not needed on macOS 15.8.4 (recheck after OS updates).
+- While the native menu bar is shown on a display, that display's rebar content fades to 0 over 0.15 s and back when it hides, so the two never stack. Detection: the `Window Server` layer-24 menu bar window's on-screen bounds via `CGWindowListCopyWindowInfo(.optionOnScreenOnly)` (owner/layer/bounds/alpha only, like decision 35), matched per display. Trigger with permission-free mouse-move monitoring plus short shared-ticker settle checks, not steady polling.
+
+### 14.4 Settings button
+- New module `settings`: one SF Symbol `slider.horizontal.3` at `icon_size`, `text_faint`, hover → `text`. Click opens the settings window. Default layout: last item on the right, after `clock`.
+
+### 14.5 Popups
+- **Host:** one borderless non-activating `NSPanel`, created on open and released on close (no cached popup windows). Anchored under the module, centered on it, clamped 8 pt inside the screen, 6 pt below the bar. Background `pill_bg`, 1 px `pill_border`, radius 10, padding 12, one soft shadow (black 20% dark / 10% light, blur 16, y 4). Opens with a 0.15 s fade + 4 pt drop; closes instantly. Closes on: second click on the module, click outside, Escape, display change, the module disappearing. One popup at a time; clicking another module moves it.
+- **Content** is plain rows (label `text_muted`, value `text`, tabular digits), section titles 11 pt `text_faint` uppercase-free. Live data refreshes every 2 s only while open (shared ticker).
+- **clock:** month grid, Monday first (`first_weekday` key, default from locale), today in a `pill_bg_selected` capsule with `accent_text`; ‹ › to change month; click the title → back to today. No events (decision 37).
+- **cpu:** user / system / idle %, load average 1/5/15, thermal state (`ProcessInfo.thermalState`), top 5 processes by CPU (`proc_listallpids` + `proc_pidinfo` deltas, in-process). Footer: "Activity Monitor" → opens it.
+- **ram:** used / compressed / swap / pressure (`host_statistics64`, `sysctl vm.swapusage`), top 5 by footprint (`proc_pid_rusage` `ri_phys_footprint`).
+- **battery:** percent, state (charging / on battery / full), time remaining (`IOPSGetTimeRemainingEstimate` / power source dict), power source, cycle count and condition (IORegistry `AppleSmartBattery`), and `low_threshold` + new `critical_threshold` (default 10 → `danger`).
+
+### 14.6 New modules
+- **`focus`:** shows `moon.fill` (or the active Focus's symbol if available) in `text_muted` when a Focus is on; hidden when off. Source decided in milestone 5 (§13, decision 42): the only reliable source needs Full Disk Access (`~/Library/DoNotDisturb/DB/`), so the module is off by default, opt-in after granting Full Disk Access, and `doctor` explains. Default layout: before `wifi`.
+- **`keyboard`:** short name of the current input source (`US`, `ABC`, `RU`; `format = "{short}"`, `{name}` also available) from `TISCopyCurrentKeyboardInputSource`, updated on `com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged`. Hidden when only one input source is enabled (`hide_when_single = true`). Default layout: before `focus`.
+
+### 14.7 `custom` modules and `rebar set`
+- `[modules.custom.<id>]` declares a slot: `icon`, `format` (default `"{text}"`), `private` (hide in privacy mode), common keys. Layout names it `"custom.<id>"`.
+- `rebar set <id> [text=…] [icon=…] [color=text|muted|faint|accent|warning|danger|#hex] [hidden=true|false]` pushes values into a running bar over a Unix socket (`~/Library/Caches/rebar/rebar.sock`, owner-only `0600`, one request per connection, same `ok`/`error` reply shape as spaceman's). The bar never runs anything: scripts push, nothing polls. Values live in memory only.
+- `rebar get <id>` prints the current values. Unknown id → `error`.
+
+### 14.8 Rules and privacy mode
+- **Rules:** `[[rules]]` entries, evaluated in order, each with `when` and `hide` / `show` (module names). `when` keys (all must match): `power = "battery" | "ac"`, `display = "builtin" | "external"`, `app = "<bundle id>"` (front app), `privacy = true`. Re-evaluated only on the events those keys already have. Example: `{ when = { power = "battery" }, hide = ["cpu", "ram"] }`.
+- **Privacy mode:** hides `now_playing`, the `front_app` name (icon stays), workspace app icons, and `custom` modules with `private = true`; shows a faint `eye.slash` at the start of the right section. Toggled from the right-click menu or `rebar privacy on|off|toggle`. No automatic screen-sharing/recording signal ships: milestone 5 found no reliable in-process, permission-free API (§13, decision 43), so `privacy.auto` is removed and the manual toggle is the only control.
+
+### 14.9 Settings window (decision 39)
+- **Window:** a normal titled `NSWindow` (not a panel), 720×520, sidebar + content, like spaceman's settings. AppKit only. Opened by the `settings` module, the right-click menu, or `rebar settings` (sent over the §14.7 socket). Built on open, fully released on close.
+- **Sections:**
+  - *Look:* theme (with dark/light preview chips), appearance, bar height, padding, gap, blur, font, size, weight, icon size, pill radius/height.
+  - *Layout:* three lists (left / center / right); drag modules between them, drag to reorder, add from a list of unused modules, remove.
+  - *Modules:* one form per module, generated from the schema (§14.10): toggles, steppers with ranges, pop-ups for enums, text fields for formats.
+  - *Theme colors:* color wells for every token of the current theme (dark and light), writing `[themes.<name>]` overrides; "Reset" per token.
+  - *Rules & privacy:* list of rules (add/remove/edit), privacy auto toggle.
+  - *General:* start at login (`rebar service`), open config file, reveal in Finder, `doctor` results, version.
+- **Writes:** every change edits `config.toml` immediately (150 ms debounce) through the format-preserving editor; the bar reloads through the normal live-reload path, so what you see is the real bar. A hand edit while the window is open updates its controls.
+- **Format-preserving editor:** changes only the value span of the edited key; inserts a missing key at the end of its table (creating the table at the end of the file if needed, with the schema's one-line comment); removes a key by deleting its line; never reorders, reformats or drops comments; writes atomically to the symlink's target, keeping its permissions. Tests: an edit changes exactly the intended bytes; round trip of the SPEC example is byte-identical; comments and blank lines survive every operation.
+- **Invalid file:** the window shows the error (line:col) in a banner and disables editing until the file is valid again, with an "Open in editor" button.
+- **Budget:** while the window is open, ≤ 40 MB; back within the §10 budget ≤ 10 s after closing (checked by a bench mode `rebar bench --settings`).
+
+### 14.10 Config schema and `rebar init`
+- One table in code lists every key: path, type, default, range or enum values, one-line doc. The loader's validation, the serializer, `rebar init` comments and the settings forms all read it, so a new key is added once.
+- `rebar init` writes a fully commented default config to `~/.config/rebar/config.toml` (refuses if it exists; `--force` backs up the old one to `config.toml.bak`). Running with no config still works on defaults without writing anything.
+
+### 14.11 Two displays and the notch
+- Verify on two displays (the user's setup): each display's bar, per-display active capsule, popups open on the right screen, settings window on the active screen.
+- Notch: on displays with `auxiliaryTopLeftArea`/`auxiliaryTopRightArea`, left and right sections are clamped to their side of the notch and `center` moves to the right of it (`notch = "avoid"`). Overflow truncates the lowest-priority text first (now_playing, then front_app). `rebar snapshot --notch` simulates a notch so this is visible without a notched Mac.
+
+### 14.12 Install
+- Homebrew tap formula (`brew install <user>/tap/rebar`) building from source with `swift build -c release`; `rebar service install` for login. Needs the repo public: done at milestone 14.
+- `rebar --version` prints the git tag.
+
+### 14.13 Honest numbers
+- `rebar bench` reports CPU as (CPU time delta ÷ wall time) over the whole window, cross-checked against `proc_pid_rusage`; per-second samples only for the max. The current mismatch with `ps` cputime is explained in §13 (cumulative vs windowed time, `ps` 10 ms rounding, unweighted per-second averaging); print total CPU time over the wall window as well.
+- `rebar bench --spawns` counts child processes over the window (must be 0).
+- README states the measured numbers with the machine and command used.
+
+### 14.14 Polish pass and v0.1.0
+- One pass over every state in dark and light, one and two displays, notch snapshot: spacing on the 4 pt grid (measured, as in decision 33), hover/pressed states, popup alignment, capsule glide timing, error states, privacy mode, empty states.
+- README with a GIF (workspace switching with the glide, a popup, live config edit), the numbers from §14.13, install, a config tour, credits to Anomaly's design work (no logos, nothing implying it's official).
+- License (MIT), repo made public after scrubbing `docs/research` from history (user's call), tag `v0.1.0`.
