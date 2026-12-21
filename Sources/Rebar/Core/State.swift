@@ -49,6 +49,22 @@ struct DisplayWorkspaceStatus: Sendable, Equatable {
     var activeWorkspace: String?
 }
 
+/// Identity of one spaceman physical window (`PhysicalWindowId` in spaceman
+/// `src/model.rs`: `{ app: { pid, launched_at }, window_id }`). `windowID` and
+/// `launchedAt` stay optional because older state files/tests omit them.
+struct WorkspaceWindowIdentity: Sendable, Equatable, Hashable {
+    var pid: Int32
+    var launchedAt: Int64?
+    var windowID: Int?
+
+    func matches(_ other: WorkspaceWindowIdentity) -> Bool {
+        guard pid == other.pid else { return false }
+        if let launchedAt, let otherLaunchedAt = other.launchedAt, launchedAt != otherLaunchedAt { return false }
+        if let windowID, let otherWindowID = other.windowID, windowID != otherWindowID { return false }
+        return true
+    }
+}
+
 /// Immutable snapshot produced by `SpacemanProvider`.
 struct WorkspaceSnapshot: Sendable, Equatable {
     var available: Bool = false
@@ -57,6 +73,16 @@ struct WorkspaceSnapshot: Sendable, Equatable {
     var occupied: [WorkspaceEntry] = []
     /// One entry per connected display.
     var displays: [DisplayWorkspaceStatus] = []
+    /// `status.last_error` (SPEC §14.2, anomalyco/spaceman PR #695). Nil when spaceman reports none.
+    var lastError: String? = nil
+    /// Workspace ids whose focused window is floating (`square.on.square` indicator).
+    var floating: Set<String> = []
+    /// Raw workspaces with any floating window (used by the state-file fast path/fallback).
+    var floatingCandidates: Set<String> = []
+    /// Focused physical window from `debug.focused`; kept for fast-path floating matching.
+    var focusedWindow: WorkspaceWindowIdentity? = nil
+    /// True when `debug` included a `focused` key (so an empty `floating` means focused-tiled, not unknown).
+    var hasFocusInfo: Bool = false
 
     static let unavailable = WorkspaceSnapshot()
 }

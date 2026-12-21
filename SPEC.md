@@ -74,6 +74,7 @@ Status: **MVP implemented (milestones 0–4 core).** The milestone 0 _verify_ it
 | 45 | Config schema (2026-12-21) | `ConfigSchema.keys` is the single table for every key: path, type, default, range/enum, doc and typed get/set. Defaults in the typed config structs read it; validation, unknown-key rejection, serialization, `rebar init` and future settings forms read it. `rebar init` renders the defaults with schema docs plus commented references for unset common keys and theme tokens. `--force` overwrites an existing `config.toml.bak`. |
 | 46 | Keyboard short names (2026-12-21) | Carbon `TISCopyCurrentKeyboardInputSource` + `TISCreateInputSourceList` (enabled count) with `kTISNotifySelectedKeyboardInputSourceChanged` and `kTISNotifyEnabledKeyboardInputSourcesChanged`. `{short}` uses the 2–3 letter name (`US`, `ABC`), then an uppercase layout-id suffix, then the first language code uppercased (`RU`, `KA`), then a 3-letter fallback; `{name}` is `kTISPropertyLocalizedName`. `hide_when_single = true` hides when the enabled keyboard-source count is ≤ 1. |
 | 47 | Custom modules + control socket (2026-12-21) | `[modules.custom.<id>]` accepts `format` (default `"{text}"`), `private` (default false) and the common keys (`icon` is the slot's default symbol); ids are 1–64 ASCII letters/digits/`_`/`-`, starting alphanumeric, arbitrary count. Layout names them `"custom.<id>"` and must reference a declared id. The running bar serves `~/Library/Caches/rebar/rebar.sock` with mode `0600`, one newline-terminated request per connection (`get <id>`, `set <id> <json>`), `ok\n<payload>\n` / `error\n<message>\n` then close, off-main I/O; values live in memory only and unknown/undeclared ids return `error`. `rebar get <id>` prints `text=`, `icon=`, `color=`, `hidden=` lines. |
+| 48 | Spaceman-native details (2026-12-21) | Floating focused windows are matched from `debug.focused` against `workspace-state.json` `floating` (`[(PhysicalWindowId, WorkspaceId)]`, spaceman v0.3.11 `src/workspace/state.rs:63-92`, `src/model.rs:11-15`); if `focused` is absent (older replies) every workspace with a float shows the indicator. The workspaces error dot reads `status.last_error` (`src/app/app_loop/controls.rs:56-70`; failed window ops since PR #695, `src/app/app_loop/status_text.rs:100-119`), shows the message in a small hover tooltip until spaceman clears it or 30 s, and clears on the shared ticker (no faster polling). `gaps.top` (read-only from spaceman config, `top` else `outer` else 0) below bar height shows the far-right error badge once per (gap, height) for 30 s. |
 
 ## 4. Architecture
 
@@ -139,7 +140,7 @@ protocol WorkspaceProvider {
   2. App activation/launch/terminate from NSWorkspace.
   3. A 30 s safety poll over the socket plus an mtime check on each ticker fire (no new process). It stops while displays sleep.
 - **Actions:** `switch` / `next` / `prev` use the socket requests behind `spaceman ctl switch …`.
-- **States:** _not running_ → the module shows one faint dot and the rest of the bar works normally. _Paused_ (`mode` ≠ automatic) → pills render dimmed. _busy_ → ignored.
+- **States:** _not running_ → the module shows one faint dot and the rest of the bar works normally. _Paused_ (`mode` ≠ automatic) → pills render dimmed and a faint `pause.fill` sits at the end of the module. _Floating focused_ (`debug.focused` in `workspace-state.json` `floating`) → a faint `square.on.square` 10 pt after that workspace's label. _Spaceman error_ (`status.last_error`) → a `danger` dot after the last chip; hovering it shows the message in a small tooltip, clearing when spaceman clears it or after 30 s. _busy_ → ignored.
 - Workspace IDs: `1`–`10` and `A`–`Z`, as strings.
 - `per_display_workspaces = false` (your current setting): every bar shows the same set of workspaces, and each highlights the workspace active on its own display.
 
@@ -352,7 +353,9 @@ A build that goes over a budget is a bug, not a trade-off.
 | Situation | Bar does |
 |---|---|
 | Spaceman not installed / not running | workspaces = one faint dot; reconnects automatically every 5 s |
-| Spaceman paused | workspace pills dimmed |
+| Spaceman paused | workspace pills dimmed, faint `pause.fill` at the end of the module |
+| Spaceman reports an error (`status.last_error`) | `danger` dot after the last workspace chip; hover shows the message; clears when spaceman clears it or after 30 s |
+| Spaceman `gaps.top` < bar height | far-right error badge warns once (30 s notice); `doctor` also warns |
 | Socket protocol mismatch (spaceman update) | log once, switch to the `spaceman ctl debug` fallback, `doctor` reports it |
 | Invalid config edit | keep last valid config, show error badge, log line:col |
 | Display connected/removed | create/destroy that display's bar |

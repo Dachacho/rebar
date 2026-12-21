@@ -48,6 +48,7 @@ final class BarRenderer {
     private var hiddenDisplays: Set<String> = []
     private let textRenderer = TextRenderer()
     private let iconCache = IconCache()
+    private let hover = BarHoverController()
 
     init() {}
 
@@ -96,6 +97,7 @@ final class BarRenderer {
                     panel: BarPanel(frame: frame),
                     cgBounds: cgBounds
                 )
+                hover.attach(created.panel, uuid: uuid)
                 entries[uuid] = created
                 entry = created
             }
@@ -104,6 +106,7 @@ final class BarRenderer {
 
         for uuid in entries.keys.filter({ !seen.contains($0) }) {
             hiddenDisplays.remove(uuid)
+            hover.remove(uuid: uuid)
             if let entry = entries.removeValue(forKey: uuid) {
                 entry.panel.orderOut(nil)
             }
@@ -177,6 +180,7 @@ final class BarRenderer {
         for entry in entries.values {
             let enabled = !isHidden && (!onlyMain || entry.info.isMain)
             let covered = hiddenDisplays.contains(entry.uuid)
+            if !enabled || covered { hover.dismiss(uuid: entry.uuid) }
             if enabled {
                 let targetAlpha: CGFloat = covered ? 0 : 1
                 if entry.panel.alphaValue != targetAlpha { entry.panel.alphaValue = targetAlpha }
@@ -257,6 +261,9 @@ final class BarRenderer {
             sections: entry.sections, errorBadge: entry.errorBadge,
             bar: bar, pill: pill, resolved: resolved, geometry: geometry, text: textRenderer
         )
+        let hoverFont = ResolvedFont(name: bar.font, size: bar.fontSize, weight: bar.fontWeight)
+        hover.update(uuid: entry.uuid, panel: entry.panel, screen: entry.screen, laidOut: laidOut,
+                     tokens: tokens, appearance: appearance, font: hoverFont)
         diffLayers(entry: entry, laidOut: laidOut, bar: bar, pill: pill, tokens: tokens, scale: scale, redrawAll: redrawAll)
     }
 

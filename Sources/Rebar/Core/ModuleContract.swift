@@ -24,6 +24,8 @@ struct RenderElement: Sendable, Equatable {
     var rim: ColorPair?
     /// SF Symbol weight; `nil` uses the bar's weight.
     var weight: FontWeight?
+    /// Hover message (SPEC §14.2 error dot). `nil` means no hover target.
+    var tooltip: String?
 
     init(
         _ content: Content,
@@ -31,7 +33,8 @@ struct RenderElement: Sendable, Equatable {
         cornerRadius: Double? = nil,
         horizontalPadding: Double? = nil,
         rim: ColorPair? = nil,
-        weight: FontWeight? = nil
+        weight: FontWeight? = nil,
+        tooltip: String? = nil
     ) {
         self.content = content
         self.background = background
@@ -39,6 +42,7 @@ struct RenderElement: Sendable, Equatable {
         self.horizontalPadding = horizontalPadding
         self.rim = rim
         self.weight = weight
+        self.tooltip = tooltip
     }
 }
 

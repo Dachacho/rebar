@@ -4,33 +4,60 @@ import Foundation
 /// Turns spaceman's JSON documents into a `WorkspaceSnapshot`.
 ///
 /// Shapes come from anomalyco/spaceman:
-/// - `debug` reply (`src/control.rs`, `docs/controls.md`): `displays[].{id, workspace}`,
-///   `tiles[].{workspace, window.app.{pid, launched_at}}`,
-///   `floating[].{workspace, window.app.{pid, launched_at}}`.
-/// - `status` reply: `{"mode": "automatic" | ..., "active_workspaces": [...], ...}`.
-///   Paused means `mode != "automatic"`.
-/// - `workspace-state.json`: `slots[i]` is workspace `String(i + 1)`; each slot item's
-///   `binding.app.{pid, launched_at}` marks a bound window. `floating` items are
-///   `[appObject, workspaceNumber]` where `appObject` is either `{"app": {...}, "window_id": ...}`
-///   or the app object itself.
+/// - `debug` reply (`v0.3.11 src/app/runtime/debug.rs:3-23,76-99`): `focused` is a
+///   `PhysicalWindowId` (`src/model.rs:11-15`: `{app:{pid,launched_at}, window_id}`),
+///   `displays[].{id, workspace}`, `tiles[].{workspace, window.app.{pid, launched_at}}`,
+///   `floating[].{workspace, window.app.{pid, launched_at}, parked_original_frame}`.
+/// - `status` reply (`v0.3.11 src/app/app_loop/controls.rs:56-70`):
+///   `{"mode": "automatic" | "paused" | ..., "busy": bool, "last_error": string|null,
+///   "active_workspaces": [...]}`. Paused means `mode != "automatic"`. PR #695 makes
+///   `last_error` carry failed window-operation text until a clean cycle/pause
+///   (`src/app/app_loop/status_text.rs:100-119`).
+/// - `workspace-state.json` (`v0.3.11 src/workspace/state.rs:63-92`): `slots[i]` is workspace
+///   `String(i + 1)`; each slot item's `binding.app.{pid, launched_at}` marks a bound window.
+///   `floating` is `[(PhysicalWindowId, WorkspaceId)]`, serialized as
+///   `[{"app":{"pid":...,"launched_at":...},"window_id":...}, workspace]`; older fixtures may
+///   omit `window_id` or nest under `app`. The state file has no focus marker, so we match
+///   `debug.focused` against these floating windows. If a debug reply has no `focused` key
+///   (older spaceman/tests), any workspace with a floating window is shown as floating.
 enum SpacemanParser {
     /// Builds a snapshot. A missing or invalid `debug` reply is `.unavailable`; occupied
     /// workspaces come from `workspace-state.json` when usable, else from `debug` tiles/floats.
     static func snapshot(stateJSON: Data?, debugJSON: Data?, statusJSON: Data?) -> WorkspaceSnapshot {
         guard let debug = object(from: debugJSON) else { return .unavailable }
         let displays = parseDisplays(debug)
-        let paused = parsePaused(statusJSON)
+        let status = parseStatus(statusJSON)
+        let state = object(from: stateJSON)
         let occupied: [WorkspaceEntry]
-        if let state = object(from: stateJSON), state["slots"] is [Any] {
+        if let state, state["slots"] is [Any] {
             occupied = parseStateOccupied(state)
         } else {
             occupied = parseDebugOccupied(debug)
         }
+        let floatingWindows = floatingWindows(state: state, debug: debug)
+        let candidates = Set(floatingWindows.map(\.workspace))
+        let hasFocusInfo = debug.keys.contains("focused")
+        let focusedWindow = parseWindowIdentity(debug["focused"] as? [String: Any])
+        let floating: Set<String>
+        if hasFocusInfo {
+            if let focusedWindow {
+                floating = Set(floatingWindows.filter { $0.window.matches(focusedWindow) }.map(\.workspace))
+            } else {
+                floating = []
+            }
+        } else {
+            floating = candidates
+        }
         return WorkspaceSnapshot(
             available: true,
-            paused: paused,
+            paused: status.paused,
             occupied: occupied,
-            displays: displays
+            displays: displays,
+            lastError: status.lastError,
+            floating: floating,
+            floatingCandidates: candidates,
+            focusedWindow: focusedWindow,
+            hasFocusInfo: hasFocusInfo
         )
     }
 
@@ -60,11 +87,32 @@ enum SpacemanParser {
                 return nil
             }
         }
+        let floatingWindows = parseStateFloating(state)
+        let candidates = Set(floatingWindows.map(\.workspace))
+        let activeChanged = !mappedDisplays.allSatisfy { next in
+            previous.displays.contains { $0.displayUUID == next.displayUUID && $0.activeWorkspace == next.activeWorkspace }
+        }
+        let floating: Set<String>
+        if previous.hasFocusInfo, !activeChanged {
+            if let focused = previous.focusedWindow {
+                floating = Set(floatingWindows.filter { $0.window.matches(focused) }.map(\.workspace))
+            } else {
+                floating = []
+            }
+        } else {
+            // No focus signal in the state file: keep the raw set until the next socket refresh.
+            floating = candidates
+        }
         return WorkspaceSnapshot(
             available: true,
             paused: previous.paused,
             occupied: parseStateOccupied(state),
-            displays: mappedDisplays
+            displays: mappedDisplays,
+            lastError: previous.lastError,
+            floating: floating,
+            floatingCandidates: candidates,
+            focusedWindow: previous.focusedWindow,
+            hasFocusInfo: previous.hasFocusInfo
         )
     }
 
@@ -80,11 +128,65 @@ enum SpacemanParser {
         }
     }
 
-    private static func parsePaused(_ statusJSON: Data?) -> Bool {
-        guard let status = object(from: statusJSON), let mode = status["mode"] as? String else {
-            return false
+    private static func parseStatus(_ statusJSON: Data?) -> (paused: Bool, lastError: String?) {
+        guard let status = object(from: statusJSON) else { return (false, nil) }
+        let paused = (status["mode"] as? String).map { $0 != "automatic" } ?? false
+        let lastError: String?
+        if let raw = status["last_error"] as? String {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            lastError = trimmed.isEmpty ? nil : trimmed
+        } else {
+            lastError = nil
         }
-        return mode != "automatic"
+        return (paused, lastError)
+    }
+
+    // MARK: - Floating windows
+
+    private struct FloatingWindow {
+        var window: WorkspaceWindowIdentity
+        var workspace: String
+    }
+
+    /// Prefer `workspace-state.json`'s `floating` (SPEC §14.2); fall back to `debug.floating`
+    /// when the state file has no usable floating list.
+    private static func floatingWindows(state: [String: Any]?, debug: [String: Any]) -> [FloatingWindow] {
+        if let state, state["floating"] is [Any] {
+            return parseStateFloating(state)
+        }
+        var result: [FloatingWindow] = []
+        for entry in array(debug["floating"]) {
+            guard let workspace = workspaceID(entry["workspace"]),
+                  let windowDict = entry["window"] as? [String: Any],
+                  let window = parseWindowIdentity(windowDict) else { continue }
+            result.append(FloatingWindow(window: window, workspace: workspace))
+        }
+        return result
+    }
+
+    private static func parseStateFloating(_ state: [String: Any]) -> [FloatingWindow] {
+        var result: [FloatingWindow] = []
+        for entry in state["floating"] as? [Any] ?? [] {
+            guard let pair = entry as? [Any], pair.count >= 2,
+                  let windowDict = pair[0] as? [String: Any],
+                  let window = parseWindowIdentity(windowDict),
+                  let workspace = workspaceID(pair[1]) else { continue }
+            result.append(FloatingWindow(window: window, workspace: workspace))
+        }
+        return result
+    }
+
+    /// `PhysicalWindowId` shape (`src/model.rs:11-15`): nested `app` object plus `window_id`,
+    /// with tolerance for the bare app object used by older fixtures.
+    private static func parseWindowIdentity(_ dict: [String: Any]?) -> WorkspaceWindowIdentity? {
+        guard let dict else { return nil }
+        let appDict = dict["app"] as? [String: Any] ?? dict
+        guard let processID = pid(appDict["pid"]) else { return nil }
+        return WorkspaceWindowIdentity(
+            pid: processID,
+            launchedAt: int64(appDict["launched_at"]),
+            windowID: int(dict["window_id"])
+        )
     }
 
     // MARK: - Workspace-state.json

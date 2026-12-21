@@ -7,8 +7,12 @@ import QuartzCore
 final class BarPanel: NSPanel {
     /// Root Core Animation layer; pill layers are sublayers of this layer.
     let rootLayer = SlotLayer()
+    /// Hover callbacks (bar-local window coordinates) for tooltips; set by the renderer.
+    var onHover: ((CGPoint) -> Void)?
+    var onHoverExit: (() -> Void)?
     /// System blur behind the bar (`bar.blur`), like the macOS menu bar's material.
     private let backdrop = NSVisualEffectView()
+    private let hoverView = HoverTrackingView(frame: .zero)
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -37,7 +41,9 @@ final class BarPanel: NSPanel {
         hasShadow = false
         isOpaque = false
         backgroundColor = .clear
-        ignoresMouseEvents = true
+        // SPEC decision 40: panels accept mouse events but never activate or take focus.
+        ignoresMouseEvents = false
+        acceptsMouseMovedEvents = true
         animationBehavior = .none
         isReleasedWhenClosed = false
         isMovable = false
@@ -79,6 +85,12 @@ final class BarPanel: NSPanel {
         host.layer?.addSublayer(rootLayer)
 
         container.addSubview(host)
+
+        hoverView.frame = container.bounds
+        hoverView.autoresizingMask = [.width, .height]
+        hoverView.onMove = { [weak self] point in self?.onHover?(point) }
+        hoverView.onExit = { [weak self] in self?.onHoverExit?() }
+        container.addSubview(hoverView)
         contentView = container
     }
 }

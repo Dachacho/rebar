@@ -14,7 +14,8 @@ enum WorkspacesModule: BarModuleRenderer {
         }
 
         let ids = visibleIDs(cfg: cfg, snapshot: snapshot)
-        guard !ids.isEmpty else { return [] }
+        let error = snapshot.lastError
+        guard !ids.isEmpty || error != nil || snapshot.paused else { return [] }
 
         let occupied = Dictionary(
             snapshot.occupied.map { ($0.id, $0.apps) },
@@ -30,6 +31,20 @@ enum WorkspacesModule: BarModuleRenderer {
         for (index, chip) in chips.enumerated() {
             if index > 0 { elements.append(RenderElement(.space(4))) }
             elements.append(chip)
+        }
+        // Spaceman error: a danger dot after the last chip; hovering shows the message.
+        if let error, !error.isEmpty {
+            if !elements.isEmpty { elements.append(RenderElement(.space(4))) }
+            elements.append(
+                RenderElement(.dot(size: 6, color: context.tokens.danger), tooltip: error)
+            )
+        }
+        // Paused: faint pause.fill at the end of the workspaces module.
+        if snapshot.paused {
+            if !elements.isEmpty { elements.append(RenderElement(.space(4))) }
+            elements.append(
+                RenderElement(.symbol("pause.fill", size: style.iconSize, color: context.tokens.textFaint), weight: style.weight)
+            )
         }
         return ModuleSupport.wrap(elements, style: style, ctx: context)
     }
@@ -105,6 +120,14 @@ enum WorkspacesModule: BarModuleRenderer {
                 color = ctx.tokens.textFaint
             }
             children.append(RenderElement(.text(id, font: style.font, color: color)))
+        }
+        // Floating focused window: faint square.on.square 10 pt after the label.
+        // Layout adds innerGap 4 on both sides of a .space, so .space(2) yields 4+2+4 = 10 pt.
+        if snapshot.floating.contains(id) {
+            if cfg.label == .id { children.append(RenderElement(.space(2))) }
+            children.append(
+                RenderElement(.symbol("square.on.square", size: style.iconSize, color: ctx.tokens.textFaint), weight: style.weight)
+            )
         }
         let showIcons = cfg.appIcons == .all || (cfg.appIcons == .active && activeHere)
         if showIcons, cfg.maxIcons > 0 {

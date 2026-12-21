@@ -28,8 +28,13 @@ enum RebarPaths {
         return "~/.config/rebar/config.toml"
     }
 
+    /// Spaceman's `config.toml` (`SPACEMAN_CONFIG` override, matching spaceman
+    /// `src/config/paths.rs:38-42`). Read-only for rebar.
     static var spacemanConfigURL: URL {
-        spacemanSupportDirectory.appending(path: "config.toml")
+        if let override = ProcessInfo.processInfo.environment["SPACEMAN_CONFIG"], !override.isEmpty {
+            return URL(fileURLWithPath: (override as NSString).expandingTildeInPath)
+        }
+        return spacemanSupportDirectory.appending(path: "config.toml")
     }
 
     /// Rendered snapshot of an active Focus mode. The database lives under TCC

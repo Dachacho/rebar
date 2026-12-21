@@ -76,48 +76,31 @@ enum DoctorCommand {
     // MARK: - gaps.top
 
     /// SPEC §3 decision 11: spaceman `[settings.gaps] top` must be >= bar height or windows
-    /// cover the bar; bar height + 4 is the suggested value.
-    static func checkGapsTop(config: Config?) -> Check {
+    /// cover the bar; bar height + 4 is the suggested value. Reads spaceman's config only.
+    static func checkGapsTop(config: Config?, configURL: URL = RebarPaths.spacemanConfigURL) -> Check {
         let fallbackHeight = Config().bar.height
         let candidate = config?.bar.height ?? fallbackHeight
         // Config validation already bounds this; guard anyway so Int(_:) can never trap.
         let height = candidate.isFinite && candidate > 0 && candidate < 100_000 ? candidate : fallbackHeight
         let expected = Int(height.rounded(.up))
-        let path = RebarPaths.spacemanConfigURL.path
+        let path = configURL.path
         let expectedNote = "needs >= \(expected) (bar height) or windows cover the bar; suggested \(expected + 4)"
 
         let source: String
         do {
-            source = try String(contentsOf: RebarPaths.spacemanConfigURL, encoding: .utf8)
+            source = try String(contentsOf: configURL, encoding: .utf8)
         } catch {
             return Check(status: .warn, name: "gaps.top", detail: "cannot read \(path); \(expectedNote)")
         }
 
-        let root: TOMLValue
-        do {
-            root = try TOMLParser.parse(source)
-        } catch let parseError {
-            return Check(
-                status: .warn,
-                name: "gaps.top",
-                detail: "cannot parse \(path): \(parseError.description); \(expectedNote)"
-            )
+        guard let gaps = SpacemanGapsReader.parse(source) else {
+            return Check(status: .warn, name: "gaps.top", detail: "cannot parse \(path); \(expectedNote)")
         }
-
-        guard let value = root["settings"]?["gaps"]?["top"] else {
+        guard gaps.top != nil || gaps.outer != nil else {
             return Check(status: .warn, name: "gaps.top", detail: "missing in \(path); \(expectedNote)")
         }
 
-        let actual: Double
-        switch value.kind {
-        case .integer(let number):
-            actual = Double(number)
-        case .float(let number):
-            actual = number
-        default:
-            return Check(status: .warn, name: "gaps.top", detail: "not a number in \(path); \(expectedNote)")
-        }
-
+        let actual = gaps.resolvedTop
         guard actual >= Double(expected) else {
             let shown = CLIConstants.fixed(actual)
             return Check(

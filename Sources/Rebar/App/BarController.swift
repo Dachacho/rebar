@@ -17,6 +17,7 @@ final class BarController {
     let focusSource = FocusSource()
     let keyboardSource = KeyboardSource()
     var controlServer: ControlSocketServer?
+    private let badges = SpacemanBadges()
 
     var state = BarState()
     private var displays: [DisplayInfo] = []
@@ -67,6 +68,7 @@ final class BarController {
         registerObservers()
         store.onChange = { [weak self] in
             self?.updateFocusSource()
+            self?.refreshGapWarning()
             self?.renderAll()
             self?.ticker.wake()
         }
@@ -153,10 +155,7 @@ final class BarController {
             for await _ in self.provider.changes {
                 if Task.isCancelled { break }
                 if let fast = self.provider.fastSnapshot(previous: self.state.workspace, displays: self.displays) {
-                    if fast != self.state.workspace {
-                        self.state.workspace = fast
-                        self.renderAll()
-                    }
+                    self.applyWorkspaceSnapshot(fast)
                 } else {
                     self.triggerWorkspaceRefresh()
                 }
@@ -174,13 +173,14 @@ final class BarController {
         workspaceRefreshPending = false
         workspaceRefreshTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            let snapshot = await self.provider.snapshot()
+            async let snapshotTask = self.provider.snapshot()
+            async let gapsTask = self.provider.gaps()
+            let snapshot = await snapshotTask
+            let gaps = await gapsTask
             self.workspaceRefreshInFlight = false
             guard !Task.isCancelled else { return }
-            if snapshot != self.state.workspace {
-                self.state.workspace = snapshot
-                self.renderAll()
-            }
+            self.applySpacemanGaps(gaps)
+            self.applyWorkspaceSnapshot(snapshot)
             if self.workspaceRefreshPending {
                 self.workspaceRefreshPending = false
                 self.triggerWorkspaceRefresh()
@@ -209,12 +209,14 @@ final class BarController {
             lastAppliedAppearance = appearance
         }
         let now = Date()
-        let errorBadge = store.error.map(Self.badgeText(for:))
+        let errorBadge = store.error.map(Self.badgeText(for:)) ?? badges.gapWarningText
+        var renderState = state
+        renderState.workspace.lastError = badges.errorMessage
         for display in displays {
             let context = ModuleContext(
                 config: store.config,
                 resolved: store.resolved,
-                state: state,
+                state: renderState,
                 now: now,
                 appearance: appearance,
                 display: display
@@ -224,31 +226,42 @@ final class BarController {
         }
     }
 
-    private static func buildSections(layout: LayoutConfig, context: ModuleContext) -> BarSections {
-        BarSections(
-            left: pills(layout.left, context: context),
-            center: pills(layout.center, context: context),
-            right: pills(layout.right, context: context)
+    /// Applies a new workspace snapshot and keeps the transient error dot tracker in sync.
+    private func applyWorkspaceSnapshot(_ snapshot: WorkspaceSnapshot) {
+        let now = Date()
+        let stateChanged = snapshot != state.workspace
+        state.workspace = snapshot
+        let errorChanged = badges.updateError(raw: snapshot.lastError, now: now)
+        if errorChanged { ticker.wake() }
+        refreshGapWarning(now: now)
+        if stateChanged || errorChanged { renderAll() }
+    }
+
+    private func applySpacemanGaps(_ gaps: SpacemanGaps?) {
+        let now = Date()
+        let changed = badges.updateGaps(
+            gaps,
+            barHeight: store.resolved.bar.height,
+            spacemanAvailable: state.workspace.available,
+            now: now
         )
-    }
-
-    private static func pills(_ slots: [LayoutSlot], context: ModuleContext) -> [PillModel] {
-        slots.compactMap { slot in
-            let names = slot.names
-            let elements = names.flatMap { ModuleEngine.render(name: $0, context: context) }
-            guard !elements.isEmpty else { return nil }
-            return PillModel(key: names.joined(separator: "|"), elements: elements)
+        if changed {
+            renderAll()
+            ticker.wake()
         }
     }
 
-    private static func badgeText(for error: ConfigError) -> String {
-        if let line = error.line, let column = error.column {
-            return "config error \(line):\(column)"
+    private func refreshGapWarning(now: Date = Date()) {
+        let changed = badges.updateGaps(
+            badges.gaps,
+            barHeight: store.resolved.bar.height,
+            spacemanAvailable: state.workspace.available,
+            now: now
+        )
+        if changed {
+            renderAll()
+            ticker.wake()
         }
-        if let line = error.line {
-            return "config error \(line)"
-        }
-        return "config error"
     }
 
     /// Re-enumerates screens after a wake or display change. Invalidating the applied
@@ -272,7 +285,14 @@ final class BarController {
         next = min(next, refreshClockIfDue(now: now))
         next = min(next, refreshRSSIIfDue(now: now))
         next = min(next, fullscreenMonitor.due(now: now))
+        next = min(next, expireBadgesIfDue(now: now))
         return next
+    }
+
+    private func expireBadgesIfDue(now: Date) -> TimeInterval {
+        if badges.expireIfDue(now: now) { renderAll() }
+        guard let deadline = badges.nextDeadline else { return 3600 }
+        return max(0.05, deadline.timeIntervalSince(now))
     }
 
     private func pollWorkspaceSafety(now: Date) -> TimeInterval {

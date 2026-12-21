@@ -12,13 +12,21 @@ actor SpacemanProvider: WorkspaceProvider {
     nonisolated let changes: AsyncStream<Void>
 
     private let supportDirectory: URL
+    private let configURL: URL
     private let ioQueue: DispatchQueue
     private let watcher: SpacemanDirectoryWatcher
 
-    init(supportDirectory: URL = RebarPaths.spacemanSupportDirectory) {
+    init(
+        supportDirectory: URL = RebarPaths.spacemanSupportDirectory,
+        configURL: URL? = nil
+    ) {
         let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         self.changes = stream
         self.supportDirectory = supportDirectory
+        let defaultConfig = supportDirectory.standardizedFileURL == RebarPaths.spacemanSupportDirectory.standardizedFileURL
+            ? RebarPaths.spacemanConfigURL
+            : supportDirectory.appending(path: "config.toml")
+        self.configURL = configURL ?? defaultConfig
         self.ioQueue = DispatchQueue(label: "com.rebar.spaceman.io", qos: .userInitiated, attributes: .concurrent)
         let watchQueue = DispatchQueue(label: "com.rebar.spaceman.watch", qos: .utility)
         let watcher = SpacemanDirectoryWatcher(directory: supportDirectory, queue: watchQueue) {
@@ -41,6 +49,17 @@ actor SpacemanProvider: WorkspaceProvider {
             debugJSON: debugJSON,
             statusJSON: statusJSON
         )
+    }
+
+    /// Reads spaceman's `[settings.gaps]` (read-only; never writes its config).
+    func gaps() async -> SpacemanGaps? {
+        let url = configURL
+        let queue = ioQueue
+        return await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: SpacemanGapsReader.read(at: url))
+            }
+        }
     }
 
     nonisolated func fastSnapshot(previous: WorkspaceSnapshot, displays: [DisplayInfo]) -> WorkspaceSnapshot? {
