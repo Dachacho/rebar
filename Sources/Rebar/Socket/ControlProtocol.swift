@@ -114,7 +114,7 @@ enum ControlProtocol {
             return .set(id: parts[1], patch: patch)
         case "privacy":
             guard parts.count == 2, let action = PrivacyAction(rawValue: parts[1]) else {
-                throw ControlProtocolError.message("usage: privacy on|off|toggle")
+                throw ControlProtocolError.message("usage: privacy on|off|toggle|status")
             }
             return .privacy(action)
         case "settings":

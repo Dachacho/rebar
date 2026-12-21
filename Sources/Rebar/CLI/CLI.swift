@@ -52,7 +52,7 @@ enum CLIUsage {
       rebar config check [path]          validate a config file (default: the active config)
       rebar init [--force]               write a fully commented default config
       rebar reload                       ask the running bar to reload its config
-      rebar privacy on|off|toggle        toggle privacy mode in the running bar
+      rebar privacy on|off|toggle|status toggle or read privacy mode in the running bar
       rebar doctor                       check config, spaceman, gaps.top, menu bar auto-hide, memory
       rebar service install|uninstall|status
                                          manage the login item (LaunchAgent com.rebar.bar)

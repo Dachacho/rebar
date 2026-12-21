@@ -328,7 +328,7 @@ rebar                     run the bar (what the login item starts)
 rebar config path|show|check [path]
 rebar init [--force]      write a fully commented default config (--force backs up to config.toml.bak)
 rebar reload              force config reload
-rebar privacy on|off|toggle   toggle privacy mode in the running bar (over ~/Library/Caches/rebar/rebar.sock)
+rebar privacy on|off|toggle|status   toggle or read privacy mode in the running bar (over ~/Library/Caches/rebar/rebar.sock)
 rebar doctor              checks: spaceman running? socket reachable? gaps.top ≥ bar height?
                           menu bar auto-hide on? config valid? current memory footprint
 rebar --version           print the git tag (or release version fallback)

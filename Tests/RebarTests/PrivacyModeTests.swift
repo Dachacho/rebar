@@ -151,9 +151,14 @@ private func containsAppIcon(_ elements: [RenderElement]) -> Bool {
     #expect(!result)
     result = state.apply(.toggle)
     #expect(result)
+    result = state.apply(.status)
+    #expect(result) // status reads without changing
     result = state.apply(.off)
     #expect(!result)
     #expect(!state.isEnabled)
+    result = state.apply(.status)
+    #expect(!result)
+    #expect(ControlRequest.parse("privacy status") == .privacy(.status))
 }
 
 @Test func controlProtocolParsesPrivacyRequestsAndReplies() {

@@ -5,6 +5,8 @@ enum PrivacyAction: String, Sendable, Equatable, CaseIterable {
     case on
     case off
     case toggle
+    /// Reads the state without changing it.
+    case status
 }
 
 struct PrivacyState: Sendable, Equatable {
@@ -16,6 +18,7 @@ struct PrivacyState: Sendable, Equatable {
         case .on: isEnabled = true
         case .off: isEnabled = false
         case .toggle: isEnabled.toggle()
+        case .status: break
         }
         return isEnabled
     }

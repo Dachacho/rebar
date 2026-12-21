@@ -1,14 +1,14 @@
 import Foundation
 
-/// `rebar privacy on|off|toggle`: sends `privacy <action>` to the running bar's control socket.
+/// `rebar privacy on|off|toggle|status`: sends `privacy <action>` to the running bar's control socket.
 enum PrivacyCommand {
     static func run(_ arguments: [String]) -> Int32 {
         guard arguments.count == 1 else {
-            return CLIUsage.error("privacy requires one action: on | off | toggle")
+            return CLIUsage.error("privacy requires one action: on | off | toggle | status")
         }
         let raw = arguments[0]
         guard let action = PrivacyAction(rawValue: raw) else {
-            return CLIUsage.error("invalid privacy action '\(raw)' (expected on | off | toggle)")
+            return CLIUsage.error("invalid privacy action '\(raw)' (expected on | off | toggle | status)")
         }
         switch ControlSocketClient.send(.privacy(action)) {
         case .success(let reply):
