@@ -118,7 +118,7 @@ enum SpacemanParser {
         var table: [String: [WorkspaceApp]] = [:]
         let slots = state["slots"] as? [Any] ?? []
         for (index, slot) in slots.enumerated() {
-            let id = String(index + 1)
+            let id = slotWorkspace(index)
             for item in array(slot) {
                 guard let binding = item["binding"] as? [String: Any],
                       let appDict = binding["app"] as? [String: Any],
@@ -136,6 +136,12 @@ enum SpacemanParser {
             }
         }
         return sortedEntries(table)
+    }
+
+    /// Slots `0..<10` are `1`-`10`, then `A`-`Z` (v0.3.11 `src/workspace/id.rs:10,129-150`).
+    private static func slotWorkspace(_ index: Int) -> String {
+        guard index >= 10, let letter = UnicodeScalar(UInt32(65 + index - 10)) else { return String(index + 1) }
+        return String(Character(letter))
     }
 
     // MARK: - Debug fallback

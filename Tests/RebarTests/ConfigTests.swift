@@ -40,7 +40,7 @@ right  = ["front_app", "cpu", "ram", "focus", "wifi", "battery", "clock", "setti
 show      = "occupied"    # occupied (+ active) | all
 pinned    = []            # always shown even if empty, e.g. ["1","2","3","4","5"]
 app_icons = "all"         # all | active | none   (true/false = all/none)
-max_icons = 1             # most app icons per workspace; fewer when space runs out
+max_icons = 3             # most app icons per workspace; fewer when space runs out
 label     = "id"          # id | none
 click     = "switch"      # none | switch
 scroll    = true          # scroll wheel → next/prev

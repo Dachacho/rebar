@@ -204,7 +204,7 @@ enum ConfigSchema {
                     doc: "always shown even if empty, e.g. [\"1\",\"2\",\"3\",\"4\",\"5\"]"),
                 boolOrEnumeration("modules.workspaces.app_icons", .module(name), \Config.modules.workspaces.appIcons, default: .all,
                     doc: "all | active | none   (true/false = all/none)"),
-                int("modules.workspaces.max_icons", .module(name), \Config.modules.workspaces.maxIcons, default: 1,
+                int("modules.workspaces.max_icons", .module(name), \Config.modules.workspaces.maxIcons, default: 3,
                     range: .atLeast(0), doc: "most app icons per workspace; fewer when space runs out"),
                 enumeration("modules.workspaces.label", .module(name), \Config.modules.workspaces.label, default: .id,
                     doc: "id | none"),

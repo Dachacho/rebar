@@ -94,6 +94,16 @@ struct WorkspaceMapTests {
         }
     }
 
+    @Test func slotsAfterTenAreLetteredWorkspaces() {
+        let slot = #"[{"id": 1, "weight": 1, "binding": {"state": "Bound", "app": {"pid": 11, "launched_at": 1}, "window_id": 5}}]"#
+        let slots = [slot] + Array(repeating: "[]", count: 9) + [slot]
+        let state = #"{"active": [["Main", 1]], "slots": [\#(slots.joined(separator: ","))], "floating": []}"#
+        let snapshot = SpacemanParser.snapshot(
+            stateJSON: Data(state.utf8), debugJSON: Data(#"{"displays": [], "tiles": []}"#.utf8), statusJSON: nil
+        )
+        #expect(snapshot.occupied.map(\.id) == ["1", "A"])
+    }
+
     @Test func spacemanOrderComesFirst() throws {
         let built = try sections(occupied: 5, order: ["4", "Q", "2"])
         #expect(ids(chips(built, width: 1440)) == ["4", "2", "1", "3", "5"])

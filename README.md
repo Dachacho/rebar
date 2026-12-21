@@ -1,113 +1,68 @@
 # rebar for Spaceman
 
+**A tiny native macOS bar that shows which apps live in which [spaceman](https://github.com/anomalyco/spaceman) workspace.**
+
 ![Switching workspaces: the numbers stay put and only the highlight moves](docs/media/workspaces.gif)
 
-A native macOS bar that shows where every app lives in
-[spaceman](https://github.com/anomalyco/spaceman), so you know where you are going before you switch.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/bar-dark.png">
+  <img alt="The bar: workspaces with app icons on the left; CPU, RAM, battery and clock on the right" src="docs/media/bar-light.png">
+</picture>
 
-- **A map, not a list.** Every occupied workspace shows its app, and no number moves when you switch.
-- **Tiny.** One process, one TOML file, a hard budget of 20 MB with every module on.
-- **Private.** No network access, no telemetry, no helper processes, no third-party code.
+- **A map, not a list.** Every workspace in use shows its app icons, and the numbers never move when you switch.
+- **Tiny.** About 13 MB of memory and 0.05% CPU when idle. One process, one config file.
+- **Private.** No network access, no telemetry, no third-party code.
 
-Written in Swift 6 with AppKit, Core Animation and CoreText. Not related to the Erlang build tool
-of the same name, and not an official spaceman project.
+> **Status:** a personal project, shared as is. It works, but I'm not actively developing it.
+> Fork it, take parts of it, do what you like.
 
-## What it does
+## What's in it
 
-- **Spaceman workspaces** from `control.sock` and `workspace-state.json` (file fast path, no polling
-  process). Every occupied workspace with its app icon, so you see where an app is before you
-  switch; targets never move. Spaceman's own workspace order, paused state,
-  and a neutral danger badge for config or spaceman errors.
-- **Modules:** `workspaces`, `front_app`, `now_playing`, `clock`, `cpu`, `ram`, `battery`, `wifi`,
-  `focus`, `custom.<id>`, `separator`, `spacer` and `settings`. Empty modules hide
-  themselves; no battery or nothing playing just disappears.
-- **Interaction:** click and scroll workspaces, hover/pressed capsules, a 0.18 s capsule glide
-  (instant with *Reduce motion*), `on_click` actions and a right-click menu.
-- **Popups:** clock (month calendar), CPU, RAM and battery details in one non-activating panel.
-- **Settings window:** edits the same `config.toml` in place, preserving comments and order.
-- **Custom modules:** push text from any script with `rebar set <id> …` and read it with `rebar get`.
-- **Rules and privacy mode:** hide modules per power source, display or app; privacy hides
-  now-playing, the front-app name, workspace icons and private custom modules.
-- **Two built-in themes:** `opencode` (default, Anomaly design) and `system` (native macOS menu
-  bar), picked from live previews in the settings window. Every token can be overridden, dark and light.
-- **Displays and notch:** one bar per display, per-display active workspace, notch avoidance.
-- **Fullscreen:** a display covered by a fullscreen window hides its bar; other displays stay.
-- **CLI:** `rebar doctor`, `rebar bench`, `rebar snapshot` (PNG without Screen Recording),
-  `rebar service`, `rebar config`, `rebar init`, `rebar reload`.
-
-`SPEC.md` is the source of truth for every behaviour and config key.
-
-## Requirements
-
-- macOS 14 or newer.
-- Swift 6 toolchain (Xcode 16 or command-line tools) to build from source.
-- [spaceman](https://github.com/anomalyco/spaceman) for workspace state. rebar still runs without
-  it (the workspaces module shows one faint dot and reconnects when spaceman appears).
-- In spaceman's `config.toml`, leave room for the bar:
-
-  ```toml
-  [settings.gaps]
-  top = 32   # bar height 28 + 4; must be >= bar height or windows cover the bar
-  ```
-
-  `rebar doctor` warns when `gaps.top` is too small.
+- Workspaces: click or scroll to switch, up to three app icons each
+- Front app, Spotify and Apple Music, clock, CPU, RAM, battery, Wi-Fi and Focus
+- Popups for the calendar, CPU, RAM and battery
+- A settings window that edits the config file and keeps your comments
+- Two themes, `opencode` and `system`, in dark and light, with every color changeable
+- Your own modules, updated from any script with `rebar set`
+- Privacy mode, and rules that hide things by app, display or power source
+- Multiple displays, the notch and fullscreen are handled
 
 ## Install
 
-### Homebrew (tap)
-
-Not published yet. Once it is:
+You need macOS 14 or newer and Swift 6 (Xcode 16 or its command-line tools).
 
 ```sh
-brew install Dachacho/tap/rebar
-```
-
-The source formula lives at [`Formula/rebar.rb`](Formula/rebar.rb); it runs `swift build -c release`; no prebuilt binary is downloaded.
-
-### Build from source
-
-```sh
+git clone https://github.com/Dachacho/rebar.git
+cd rebar
 swift build -c release
-.build/release/rebar service install
+.build/release/rebar
 ```
 
-To try it without installing a login item, run `.build/release/rebar` and quit with Ctrl-C.
+That runs it until you press Ctrl-C. Two settings make room for it:
 
-### Login item
+1. In spaceman's `config.toml`, set `top = 32` under `[settings.gaps]`.
+2. In System Settings → Control Center, set *Automatically hide and show the menu bar* to **Always**.
+   Apple's menus still appear when you move the pointer to the top edge.
 
-`rebar service install` writes `~/Library/LaunchAgents/com.rebar.bar.plist` pointing at the
-current `rebar` binary and loads it with `launchctl` (a bare SwiftPM executable is not an app
-bundle, so a LaunchAgent is used instead of `SMAppService`).
+To start it at login, keep the folder where it is and run:
 
 ```sh
-rebar service install    # install and start at login
-rebar service status     # installed? running?
-rebar service uninstall  # stop and remove the LaunchAgent
+.build/release/rebar service install
+.build/release/rebar doctor            # checks your setup
 ```
 
-### First run
+**Going back:** run `.build/release/rebar service uninstall`, set the menu bar option to **Never**, and restore
+your old `top` gap. rebar never edits spaceman's config or your system settings.
 
-1. **Look first:** `rebar snapshot --out ~/Desktop` draws your bar to a picture and changes nothing.
-2. **Make room:** set spaceman's `gaps.top = 32` (above), and System Settings → Control Center →
-   *Automatically hide and show the menu bar* → **Always**. Apple's menus still appear when you
-   move the pointer to the top edge.
-3. **Start it:** `rebar service install`, then `rebar doctor` to check the setup.
-4. Optional: `rebar init` writes a fully commented config. rebar works with no file at all.
-5. Stop SketchyBar if you are replacing it: `brew services stop sketchybar`.
+## Configure
 
-### Going back
+rebar works with no config file. `rebar init` writes a commented one to `~/.config/rebar/config.toml`.
+Changes apply as you save, and a mistake keeps the last working version.
 
-`rebar service uninstall`, set *Automatically hide and show the menu bar* to **Never**, and restore
-your old `gaps.top`. rebar never edits spaceman's config or your system settings.
+<details>
+<summary>All the main settings and their defaults</summary>
 
-## Config tour
-
-Config lives at `~/.config/rebar/config.toml`; set `REBAR_CONFIG` to use another path. `version = 1`
-is required, unknown keys are rejected with `line:column`, edits apply live after a 150 ms debounce,
-and an invalid edit keeps the last valid config while showing a small error badge at the far right.
-`rebar config path`, `rebar config show`, `rebar config check [path]` and `rebar reload` help.
-
-A minimal config — these are also the defaults for the core layout:
+These are the defaults, so you only need the lines you want to change:
 
 ```toml
 version = 1
@@ -142,7 +97,7 @@ right  = ["front_app", "cpu", "ram", "focus", "wifi", "battery", "clock", "setti
 show      = "occupied"    # occupied (+ active) | all
 pinned    = []            # always shown even if empty, e.g. ["1", "2"]
 app_icons = "all"         # all | active | none
-max_icons = 1             # most app icons per workspace
+max_icons = 3             # most app icons per workspace
 label     = "id"          # id | none
 click     = "switch"      # none | switch
 scroll    = true          # wheel → next/prev
@@ -178,84 +133,55 @@ low_threshold = 20
 show = "icon"             # icon | icon+label   (online/offline)
 ```
 
-### Common module keys
+#### Common module keys
 
 Every module table also accepts `hidden`, `font_weight`, `icon`, `icon_glyph`, `icon_font`,
 `icon_color`, `color`, `background`, `font`, `font_size` and `padding_x`. Colours can be a single
 `#RRGGBB` / `#RRGGBBAA` or a `{ dark = "…", light = "…" }` pair. See `SPEC.md` §6 for the full key
 list, including popups, rules, privacy, custom modules and the settings window.
 
-### Themes
+[`SPEC.md`](SPEC.md) §6 lists every key.
 
-- `opencode` (default): OpenCode v2 neutrals with Anomaly's steel-blue accent ink and status inks.
-  Neutral active-workspace capsule with a 1 px rim, 92% bar over the system blur, 1 px hairline.
-- `system`: native macOS menu bar proportions (24 pt bar, 20 pt capsule, 12 pt padding) on the
-  system blur, with label-strength ink and no tint or hairline.
+</details>
 
-Override any token for a built-in or custom theme; each can be one colour or a dark/light pair:
+Make your own theme by overriding any color, as one value or a dark/light pair:
 
 ```toml
+theme = "mine"
+
 [themes.mine]
-bar_bg   = "#00000000"
-pill_bg  = { dark = "#242424", light = "#fafafa" }
-text     = { dark = "#fafafa", light = "#161616" }
-accent   = "#3b5cf6"
+text   = { dark = "#fafafa", light = "#161616" }
+accent = "#3b5cf6"
 ```
 
-`ContrastTests` checks every built-in text role at ≥ 4.5:1 on its real surface in both modes.
+## Commands
 
-### Useful commands
+From the build these are `.build/release/rebar …`.
 
 ```sh
-rebar --version
-rebar config check            # validate the active config
-rebar config show             # print the effective config as TOML
-rebar snapshot --dark         # render the live bar off-screen to PNG (default ./snapshots)
-rebar snapshot --light
-rebar snapshot --popups       # every popup as a PNG too
-rebar doctor                  # config, spaceman socket, gaps.top, auto-hide, memory
-rebar bench 60                # sample phys_footprint + CPU% of the running bar
-rebar reload                  # force a config reload
+rebar doctor           # check config, spaceman and menu bar setup
+rebar config check     # validate the config
+rebar snapshot --dark  # draw the bar to a PNG, no screen recording needed
+rebar bench 60         # measure memory and CPU of the running bar
+rebar set <id> …       # update a custom module
 ```
 
-## Measured numbers
+## How small is it?
 
-Budgets are hard limits, not goals: **≤ 20 MB** phys_footprint with every module on and two displays,
-**≤ 0.1%** average idle CPU, and **0** process spawns in steady state. A build over budget is a bug.
+| | Limit | Measured |
+| --- | --- | --- |
+| Memory, all modules, two displays | 20 MB | 13.0 MB |
+| Idle CPU, average over 60 s | 0.1% | 0.05% |
+| Processes started while running | 0 | 0 |
 
-**Machine:** Apple M1 (arm64), 8 GB RAM, macOS 15.8.4 (24H326), two displays (LG ULTRAGEAR +
-Built-in Retina Display). Measured on the integrated v0.1.0 tree with the default config.
+Measured with `rebar bench` on an M1 with 8 GB, macOS 15. Written in Swift 6 with AppKit, Core Animation and
+CoreText. `scripts/check` builds, runs the tests and fails if the bar goes over the limits.
+[`SPEC.md`](SPEC.md) explains how everything works and why.
 
-| Metric | Budget | Measured on v0.1.0 | How |
-| --- | --- | --- | --- |
-| Memory (phys_footprint), all modules, 2 displays | ≤ 20 MB steady | 13.0 MB avg (max 13.2 MB) | `rebar bench 60` |
-| Memory growth over 1 h active use | < 0.5 MB | not measured (short bench) | bench while cycling workspaces and music |
-| Idle CPU | ≤ 0.1% avg | 0.05% avg over 60 s (3 runs) | `rebar bench 60` (CPU-time delta ÷ wall time) |
-| Spaceman switch → bar update | ≤ 50 ms signal, ≤ 1 s worst | event-driven fast path; not timed in bench | timestamped log in debug builds |
-| Process spawns in steady state | 0 | 0 direct children | `rebar bench --spawns 10` |
-| Cold start to first frame | < 150 ms | not timed in bench | `os_signpost` |
-| Settings window | own process ≤ 40 MB; bar keeps ≤ +0.5 MB after close | 25.5–27.8 MB settings process; bar +0.00–0.20 MB | `rebar bench --settings` |
+## Credits
 
-**Commands used:** run from the repository root:
+The default look follows [Anomaly](https://github.com/anomalyco)'s design work on OpenCode and spaceman. rebar is
+independent: it is not affiliated with or endorsed by Anomaly, and it has nothing to do with the Erlang build tool
+of the same name.
 
-```sh
-scripts/check                 # release build, 300 tests, SPEC §6.1 config check, 60 s bench
-rebar bench 60
-rebar bench --spawns 10
-rebar bench --settings 5
-```
-
-## Credits and design
-
-rebar's default look and its design rules come from **Anomaly**'s design work: the OpenCode v2
-neutral palette, `anomaly-rune-ui`'s steel-blue accent and calibrated status inks, and Anomaly's
-design laws (4 pt geometry, neutral ladder, one sparse accent as ink rather than a block, 1 px
-hairlines before shadows, quiet role-based type with tabular digits, contrast checked in dark and
-light).
-
-rebar is an independent project. It is **not** affiliated with, endorsed by, or official to Anomaly,
-OpenCode or spaceman, and it uses none of their logos. spaceman is a separate project by Anomaly and
-is only spoken to over its local socket.
-
-Other inspirations: the macOS menu bar's proportions and the SketchyBar setups that came before.
-See `LICENSE` (MIT).
+[MIT](LICENSE)

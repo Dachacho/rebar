@@ -6,3 +6,6 @@ that targets hold still; it does not show the 0.18 s capsule glide, which only a
 
 For a live capture, use a clean config (`REBAR_CONFIG=/tmp/rebar-demo.toml`), crop to the top strip,
 and keep the file under 5 MB.
+
+`bar-dark.png` and `bar-light.png` come from the same setup, with the empty middle of the bar cut out so they
+stay readable at README width.
